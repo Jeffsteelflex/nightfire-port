@@ -117,7 +117,8 @@ another version.
    resolution, the display mode (windowed, borderless or exclusive fullscreen) and VSync, the menu style (Modern or
    Original) and the HD 2D layer; **Play** saves your changes in `nightfire.ini`, **Quit** leaves without saving.
 3. Turn **Show at startup** off to start the game directly next time; hold **Shift** while the game starts to see the
-   launcher again.
+   launcher again. Turn on **Skip intro videos** in **Startup** to skip the EA Games and MGM logos and the opening theme video.
+   **Play** saves the switch for future launches.
 4. Optional: **Single-file copy** writes one `.exe` with your game inside (about 1.8 GB) to play without the disc
    image. It contains your copy of the game: it is for you only, do not share it.
 

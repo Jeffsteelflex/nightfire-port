@@ -154,6 +154,7 @@ extern CREDIT_tag* ptr_credits;              // 0x0030d268 as linhas no heap do 
 // ---- tratadores (menu_frontend.cpp) ----
 int32_t P_LANGUAGE_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t C_LANGUAGE_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
+void Menu_PortSetSkipIntroVideos(bool skip);
 int32_t P_INTRO_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t P_ATTRACT_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t P_START_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);

@@ -514,6 +514,7 @@ enum class PcText : uint16_t {
     LnPack,
     LnHdUi,
     LnShowAtStartup,
+    LnSkipIntroVideos,
     LnDiscNone,  // os valores
     LnDiscPacked,
     LnDiscDrive,  // formato: a letra da unidade
@@ -531,6 +532,7 @@ enum class PcText : uint16_t {
     LnDescMenuStyle,
     LnDescHdUi,
     LnDescShow,
+    LnDescSkipIntroVideos,
     LnChanged,  // o aviso: há mudanças (gravadas pelo PLAY)
     LnPromptBrowse,  // os comandos de baixo
     LnPromptPlay,

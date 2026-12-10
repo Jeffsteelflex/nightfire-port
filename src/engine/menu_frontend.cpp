@@ -65,6 +65,7 @@ char kSpace[] = " ";  // 0x0030d240 e 0x0030d380
 
 // Estado das páginas.
 uint8_t movie_291 = 0;            // P_ATTRACT_Handler: alterna os dois filmes
+bool skip_intro_videos = false;  // opção da tela de entrada do port
 uint32_t movie_283 = 0;           // P_INTRO_Handler: o filme da vez
 uint8_t once_295 = 0;             // P_START_Handler: o texto legal já esperou
 char legal_buf_296[0x200];        // 0x0034d0c8
@@ -261,12 +262,18 @@ int32_t C_LANGUAGE_Handler(uint8_t index, M_CONTROL* c, uint32_t, uint32_t messa
     return 1;
 }
 
+void Menu_PortSetSkipIntroVideos(bool skip) { skip_intro_videos = skip; }
+
 // [decomp] 0x00209e88 P_INTRO_Handler
 // Os dois filmes de abertura (07370048 e 07380048), um depois do outro; depois "Press START" (0x40000009).
 int32_t P_INTRO_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message, int32_t, int32_t) {
     if (message == 0x4c) {
         movie_283 = 0;
     } else if (message == 0x50) {
+        if (skip_intro_videos) {
+            Manager_SendMessage(mgr(index), 0x44, 0x40000009, 1);
+            return 1;
+        }
         if (movie_283 - 1 < 3 && !movie_finished()) return 1;
         ++movie_283;
         if (movie_283 == 1 || movie_283 == 2) {
@@ -380,6 +387,10 @@ int32_t P_ESTHERO_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message,
     if (message == 0x4c) {
         frame_count_287 = 0;
     } else if (message == 0x50) {
+        if (skip_intro_videos) {
+            __Menu_SendMessage(&mgr(index)->base, 0x44, 0x40000002, 1);
+            return 1;
+        }
         if (frame_count_287 == 1) start_movie(0x73b0048, 0xb4);
         ++frame_count_287;
         if (1 < frame_count_287 && movie_finished()) __Menu_SendMessage(&mgr(index)->base, 0x44, 0x40000002, 1);

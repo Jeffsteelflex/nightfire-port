@@ -294,6 +294,7 @@ struct Options {
     std::wstring disc_ini;  // [game] disc do nightfire.ini
     bool setup = false;           // --setup, --launcher
     bool show_launcher = true;    // [ui] launcher: a tela de entrada a cada partida ("Show at startup")
+    bool skip_intro_videos = false;  // [ui] skip_intro_videos
     bool command_line = false;    // a linha de comando diz o que rodar (ui/modern_setup.h, launcher_command_line)
     std::wstring setup_pick;      // --setup-pick
     std::string setup_input;      // --setup-input
@@ -713,6 +714,7 @@ void apply_settings(Options& o, const nf::Settings& s) {
     // O disco escolhido na tela de entrada (platform/disc_source.h; UTF-8 no arquivo) e se ela aparece a cada partida.
     o.disc_ini = from_utf8(s.get("game", "disc", ""));
     o.show_launcher = nf::ui::launcher_enabled(s);
+    o.skip_intro_videos = s.get_bool("ui", "skip_intro_videos", o.skip_intro_videos);
     o.sensitivity = s.get_float("controls", "mouse_sensitivity", o.sensitivity);
     nf::load_controls(s, &nf::controls());  // [bindings] e o resto de [controls]
     // As opções do jogo que o .ini lembra (platform/game_options.h): psiInput_Init as aplica na partida.
@@ -1898,6 +1900,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             so.hd_ui_dir = UiHdApp::find_dir(opt.hd_ui.dir, found.source != nullptr ? found.source->folder() : std::wstring());
             so.settings.video = video_settings_of(opt);
             so.settings.show_at_startup = opt.show_launcher;
+            so.settings.skip_intro_videos = opt.skip_intro_videos;
             so.reason = launcher_reason;
             so.build = NF_PORT_BUILD;
             so.title = &disc_title;
@@ -1951,6 +1954,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 opt.menu_style = v.menu_style;
                 opt.hd_ui.enabled = v.hd_ui;
                 opt.show_launcher = sr.settings.show_at_startup;
+                opt.skip_intro_videos = sr.settings.skip_intro_videos;
                 if (opt.can_save_settings && nf::ui::store_launcher_settings(sr.settings, so.settings, nf::settings())) {
                     nf::settings().save();
                 }
@@ -1981,6 +1985,7 @@ int nf_app_main(int argc, wchar_t** argv) {
         nf::sfx_iop_set_disc(disc);
         // Os filmes (MOVIES\30_FPS do disco; platform/psi_movie.h): pelo [video] movies; nas capturas e no --bench só com
         // --movies ou --movie-frame (sem eles as páginas de filme seguem na hora, como antes).
+        Menu_PortSetSkipIntroVideos(opt.skip_intro_videos);
         nf::movie_set_disc(disc);
         nf::movie_set_decoder_choice(opt.movie_decoder);
         nf::movie_set_enabled(opt.movie_frame >= 0 || opt.movies_flag == 1 ||

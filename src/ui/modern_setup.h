@@ -16,11 +16,11 @@
 // seções: DISC (o disco em uso, que escolhe outra imagem pela janela de escolha de arquivo; USE THE DISC IN DRIVE X: um por
 // leitor com um disco de PS2; a cópia em arquivo único), DISPLAY (a resolução, o modo de tela e o VSync: as mesmas listas
 // de valores da página VIDEO do jogo, platform/video_settings.h), INTERFACE (o estilo dos menus, Modern ou Original, e a
-// camada 2D em HD) e STARTUP ("Show at startup"); à direita a descrição da linha com o foco. As caixas do kit: o problema
+// camada 2D em HD) e STARTUP ("Show at startup" e "Skip intro videos"). À direita fica a descrição da linha com o foco. As caixas do kit: o problema
 // de um disco, o andamento da cópia (a barra e Cancelar) e o fim dela.
 //
 // PLAY devolve as opções (settings()): o anfitrião (render/setup_app.h e o laço do nightfire.exe) as grava no
-// nightfire.ini com as mesmas chaves das opções do jogo (store_video_settings, [ui] launcher) e o jogo abre com elas.
+// nightfire.ini (store_video_settings, [ui] launcher e skip_intro_videos) e o jogo abre com elas.
 // QUIT sai sem gravar nada.
 //
 // Sem GPU e sem disco: a tela recebe o que mostrar (SetupView, montada pelo anfitrião), as opções e os modos do monitor, e
@@ -94,10 +94,11 @@ struct SetupView {
 struct LauncherSettings {
     VideoSettings video;
     bool show_at_startup = true;  // [ui] launcher
+    bool skip_intro_videos = false;  // [ui] skip_intro_videos
     bool operator==(const LauncherSettings&) const = default;
 };
 // Grava no nightfire.ini (não salva o arquivo) as opções que mudaram desde `before`, com as chaves e a escrita das opções
-// do jogo (store_video_settings: [video] width/height, window_mode, vsync; [ui] menu_style, hd) e [ui] launcher. Só as
+// do jogo (store_video_settings: [video] width/height, window_mode, vsync; [ui] menu_style, hd) e [ui] launcher e skip_intro_videos. Só as
 // que mudaram: um valor padrão não vai para o arquivo por causa de outra opção. Devolve se gravou alguma.
 bool store_launcher_settings(const LauncherSettings& now, const LauncherSettings& before, Settings& ini);
 
@@ -117,7 +118,7 @@ class SetupScreen {
 public:
     // As linhas do meio (e a coluna da esquerda: Play, Quit).
     enum class Row : uint8_t {
-        Section, Disc, Drive, Pack, Resolution, WindowMode, VSync, MenuStyle, HdUi, ShowAtStartup, Play, Quit
+        Section, Disc, Drive, Pack, Resolution, WindowMode, VSync, MenuStyle, HdUi, ShowAtStartup, SkipIntroVideos, Play, Quit
     };
     enum class Zone : uint8_t { Menu, Rows };
 
