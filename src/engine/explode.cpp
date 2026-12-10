@@ -1,6 +1,7 @@
 // Port do módulo Explode (explosões) e das funções de dano que ele chama. Ver explode.h.
 
 #include "engine/explode.h"
+#include "engine/solo_arena.h"
 
 #include <cmath>
 #include <cstring>
@@ -290,7 +291,9 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
                 break;
             }
             case 3: {
+                const bool was_alive = bloke_of(o)->health > 0.0f;
                 const float health = Player_Hurt(o, k, pos);
+                if (was_alive && health <= 0.0f) nf::solo_arena::credit_lethal_hit(o, from);
                 if (health <= 0.0f && from != nullptr && mp_word(0x180) != 0) {
                     if (Coll_AddHitToList(&o->hits, 9999.0f, nullptr, from) == nullptr) {
                         ++g_explode_guards.hit_heap_empty;

@@ -42,7 +42,7 @@
 //                         do usuário: é só para ele, não pode ser compartilhado. Nunca dentro de um repositório git
 //   --out <arquivo.exe>   com --pack-disc: onde gravar (padrão: <executável>-personal.exe ao lado dele)
 //   --pack-no-movies      com --pack-disc: sem os filmes (uns 850 MB a menos)
-//   --solo-arena <hash>   explora uma arena do disco com um jogador
+//   --solo-arena <hash>   começa o treino com um adversário parado numa arena do disco
 //   --level <hash>        começa direto nessa fase (sem o menu principal); sem ele, o menu principal do jogo
 //                         (07000048: idioma, cartão, "Press START", o menu, os codinomes e o mapa das missões)
 //   --save-dir <pasta>    a pasta do cartão de memória (os perfis; padrão: saves\ ao lado do executável). Com
@@ -211,6 +211,7 @@
 #include "engine/parsemap.h"
 #include "engine/pickup.h"
 #include "engine/player.h"
+#include "engine/solo_arena.h"
 #include "engine/player_weapon.h"
 #include "engine/copter.h"
 #include "engine/bullet.h"
@@ -1010,6 +1011,14 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (f == nullptr) return;
     // Só do PC: as opções de vídeo em vigor (o renderizador) e a página de opções do menu.
     std::fprintf(f, "%s\n", video.c_str());
+    if (const auto* target = nf::solo_arena::opponent()) {
+        const auto* b = static_cast<const BLData*>(target->data);
+        const auto& round = nf::solo_arena::round();
+        std::fprintf(f, "arena score %d finished %d opponent_health %.1f state %u respawn %.1f %.1f position %.3f %.3f %.3f\n",
+                     round.score, round.finished() ? 1 : 0, double(b->health), unsigned(target->state),
+                     double(round.respawn[0]), double(round.respawn[1]), double(target->pos.x), double(target->pos.y),
+                     double(target->pos.z));
+    }
     {
         char pc[768];
         MenuPc_Describe(pc, sizeof(pc));
@@ -2989,6 +2998,29 @@ int nf_app_main(int argc, wchar_t** argv) {
                     }
                     modern.draw_wheel(nf::ui::make_wheel_view(g_wheel, wkey, wglyph), frame);
                 }
+            }
+            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::opponent() != nullptr) {
+                const auto& match = nf::solo_arena::round();
+                const auto cv = nf::ui::make_canvas(renderer.width(), renderer.height());
+                const auto& tokens = modern.tokens();
+                const float center = (cv.left + cv.right) * 0.5f;
+                const float top = cv.top + 26.0f;
+                const bool complete = match.finished();
+                const float half_width = complete ? 245.0f : 122.0f;
+                const nf::ui::Rect panel{center - half_width, top, center + half_width, top + (complete ? 94.0f : 48.0f)};
+                const std::wstring score = nf::ui::widen(PcText_Get(PcText::ArenaScore)) + L" " +
+                                           std::to_wstring(match.score) + L" / " + std::to_wstring(nf::solo_arena::kScoreLimit);
+                nf::ui::DrawList hud;
+                hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
+                const auto title = complete ? nf::ui::widen(PcText_Get(PcText::ArenaRoundComplete)) : score;
+                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, title, tokens.type.prompt, tokens.color.text,
+                         nf::ui::Align::Centre);
+                if (complete) {
+                    hud.text({panel.x0, top + 49.0f, panel.x1, panel.y1},
+                             nf::ui::widen(PcText_Get(PcText::ArenaRoundExit)), tokens.type.prompt, tokens.color.text_2,
+                             nf::ui::Align::Centre);
+                }
+                renderer.draw_modern(hud, cv);
             }
             renderer.gpu_frame_end();
             if (bench.started) {

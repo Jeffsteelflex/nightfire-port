@@ -274,6 +274,7 @@ add_library(nf_engine STATIC
     src/engine/bullet.cpp
     src/engine/view.cpp
     src/engine/player.cpp
+    src/engine/solo_arena.cpp
     src/engine/player_weapon.cpp
     src/engine/player_ads.cpp
     src/engine/weapon_wheel.cpp
@@ -598,6 +599,7 @@ add_executable(nf_tests
     tests/test_game.cpp
     tests/test_texture_pack.cpp
     tests/test_player.cpp
+    tests/test_solo_arena.cpp
     tests/test_traverse.cpp
     tests/test_ssys.cpp
     tests/test_turret.cpp

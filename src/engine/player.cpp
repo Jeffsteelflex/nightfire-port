@@ -22,6 +22,7 @@
 
 #include "engine/lights.h"
 #include "engine/player.h"
+#include "engine/solo_arena.h"
 #include "engine/player_weapon.h"
 #include "engine/player_ads.h"
 
@@ -222,7 +223,7 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     Sound_StopAllWithId(0x12);
     Sound_StopAllWithId(0x3d);
     Sound_StopAllWithId(0xf0);
-    Camera_Enable(uint32_t(index), 1, 1, nullptr);
+    if (!nf::solo_arena::is_opponent(index)) Camera_Enable(uint32_t(index), 1, 1, nullptr);
     Camera_SetFade(uint16_t(index), -45.0f, 0xff, 1);
     control_init_collision(obj);
     b->aim_x = 0.0f;
@@ -320,8 +321,10 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->menu = -1;
     b->blur = 0xff;
     b->air = 100.0f;
-    HUD_Init(b, obj);
-    HUD_Update(b, obj);
+    if (!nf::solo_arena::is_opponent(index)) {
+        HUD_Init(b, obj);
+        HUD_Update(b, obj);
+    }
     Player_InitWeapon(b, obj, level);
     Player_InitGrapple(b, obj);
     Camera_SetUpdator(uint16_t(index), obj, Player_PositionCamera);
@@ -753,7 +756,7 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
     Player_SetCamMode(b, 0);
     Player_SetHealth(b, 0.0f);
     obj->state = 2;
-    if (mp_flag(0x180) != 0) {
+    if (mp_flag(0x180) != 0 && !nf::solo_arena::is_opponent(b->player)) {
         char* text = Txt_GetStringFromHeap(0);
         const int32_t me = b->player;
         const int16_t by = mp_game_i16(me, 0x20);
@@ -796,7 +799,9 @@ void Player_HandleDeath(obj_tag* obj) {
         }
         return;
     }
+    if (nf::solo_arena::is_opponent(b->player)) return;
     if (!death_panel_on(b)) HUD_Enable(b->hud, 0xc, 1, 0);
+    if (ResetMap_IsSoloArena()) return;
     if (uint32_t(FRAME_RATE_INT * 5) <= GameState.frame - obj->created) {
         if (mp_flag(0x1a4) == 0x10) {
             int32_t lives_used;
@@ -814,7 +819,8 @@ bool Player_PortMouseLookGate(const obj_tag* obj, bool* yaw_ok, bool* pitch_ok, 
     *zoom = 1.0f;
     if (obj == nullptr || obj->data == nullptr || obj->type != 3) return false;
     const BLData* b = static_cast<const BLData*>(obj->data);
-    if (b->active != 1 || GS_IsPaused(b->player) || int16_t(obj->state) != 1 || benchmark != 0) return false;
+    if (b->active != 1 || GS_IsPaused(b->player) || int16_t(obj->state) != 1 || benchmark != 0 ||
+        nf::solo_arena::finished()) return false;
     if (b->cam_mode != 0 || obj->sphere_src == nullptr) return false;
     *yaw_ok = moves_in(obj) && b->move_locked == 0;
     *pitch_ok = aims_in(obj);
@@ -839,7 +845,7 @@ void Player_Update(obj_tag* obj) {
         --b->active;
         return;
     }
-    if (GS_IsPaused(b->player)) return;
+    if (GS_IsPaused(b->player) || (!nf::solo_arena::is_opponent(b->player) && nf::solo_arena::finished())) return;
     obj->unknown_103[3] = 0.5f <= b->visibility ? uint8_t(int32_t(b->visibility * 255.0f)) : 0x28;
     const float d = 2.0f - b->visibility;
     float vis = b->visibility + d * REC_FRAME_RATE * 0.05f;
@@ -2062,7 +2068,9 @@ uint32_t Player_DealWithObjHit(obj_tag* obj, BLData* b, HITDATA_tag* hit) {
     uint8_t* data = static_cast<uint8_t*>(hit->obj->data);
     if (!Drone_ModPlayerHitDamage(obj, hit)) return 0;
     std::memcpy(&hit_damage, &hit->unknown_08, 4);
+    const bool was_alive = b->health > 0.0f;
     Player_HandlePain(obj, b, hit_damage, 0, int16_t(kind));
+    if (was_alive && b->health <= 0.0f) nf::solo_arena::credit_lethal_hit(obj, shooter);
     _VECTOR dir = hit->dir;
     ApplyMatrixLVI(&glb_viewer[b->player]->view, &dir);
     Vec_Normalise(&dir, &dir);

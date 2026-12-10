@@ -1,0 +1,32 @@
+#include "test_framework.h"
+
+#include "engine/solo_arena.h"
+
+using namespace nf::solo_arena;
+
+TEST(solo_arena_scores_once_per_credited_elimination_and_ends_at_three) {
+    Round match;
+    for (int score = 1; score <= kScoreLimit; ++score) {
+        match.eliminate(kOpponent, true);
+        match.eliminate(kOpponent, true);
+        CHECK(match.score == score);
+        if (score < kScoreLimit) {
+            CHECK(!match.finished());
+            CHECK(match.advance(0.0f) == 0);
+            CHECK(match.advance(kRespawnTicks - 1.0f) == 0);
+            CHECK(match.advance(1.0f) == (1u << kOpponent));
+            CHECK(match.advance(1.0f) == 0);
+        }
+    }
+    CHECK(match.finished());
+    CHECK(match.advance(kRespawnTicks) == 0);
+}
+
+TEST(solo_arena_does_not_score_for_uncredited_deaths) {
+    Round match;
+    match.eliminate(kOpponent, false);
+    match.eliminate(kHuman, true);
+    CHECK(match.score == 0);
+    CHECK(match.advance(kRespawnTicks) == 3u);
+    CHECK(!match.finished());
+}

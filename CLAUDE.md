@@ -2448,10 +2448,10 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 ## Status (update this section with every milestone)
 
 Done:
-- Solo arena walkthrough (`--solo-arena <hash>`): Multiplayer opens the disc’s eight arena names in both menu styles.
-  Each arena starts one local player with the campaign’s basic pistol and uses an in-memory card. Apple Silicon
-  smoke tests verified firing on all eight maps and a pickup, switching, aiming, and reloading in Atlantis.
-  All 1,013 unit tests passed.
+- Solo arena (`--solo-arena <hash>`): Multiplayer lists all eight arenas in both menu styles. Each uses an in-memory
+  card and starts one local player with the campaign’s basic pistol and an unarmed stationary opponent. Apple
+  Silicon smoke tests verified the opponent spawns on all eight maps and checked damage, scoring, opponent respawn,
+  victory at three points, and restart in Atlantis. All 1,015 unit tests passed.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

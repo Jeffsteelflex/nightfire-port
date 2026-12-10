@@ -155,6 +155,7 @@ extern uint8_t RamSave[0xd50];     // o que passa de uma fase para a seguinte (P
 extern float FlashMod;
 
 void Player_InitWeapon(BLData* b, obj_tag* obj, level_tag* level);
+void Player_ResetSoloArenaLoadout(obj_tag* obj);
 uint32_t Upgrade_Weapon(uint32_t weapon);
 void Player_InitAmmoWeapons(obj_tag* obj);
 uint32_t Player_EquipWeapon(BLData* b, int16_t weapon, int16_t rounds);

@@ -40,6 +40,7 @@
 #include "engine/player_ads.h"
 #include "engine/player_stats.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "platform/input_bindings.h"
@@ -374,6 +375,17 @@ void Player_RamSave(BLData* b) {
     std::memcpy(RamSave + 0xa18, &next, 2);
 }
 
+void Player_ResetSoloArenaLoadout(obj_tag* obj) {
+    BLData* b = bloke(obj);
+    Player_InitAmmoWeapons(obj);
+    ANIMOBJ_tag* anim = anim_of(obj);
+    anim->next_weapon = kWeaponNone;
+    if (!nf::solo_arena::is_opponent(b->player)) {
+        const int16_t pistol = int16_t(kUpgraded[kUpHandguns]);
+        if (Player_EquipWeapon(b, pistol, 0x30) != 0) anim->next_weapon = int8_t(pistol);
+    }
+}
+
 // [decomp] 0x001a7ef8 Player_InitWeapon
 // Alcance da mira automática pela dificuldade; cria a arma na mão (sem modelo até Player_SetWeaponAnim),
 // 32 objetos de efeito, o brilho e o objeto do clarão, todos só da câmera do jogador; e dá as armas da
@@ -478,11 +490,7 @@ void Player_InitWeapon(BLData* b, obj_tag* obj, level_tag*) {
     int16_t last = VIDEO_FRAME_RATE == 50 ? 0x59 : 0x5b;
     if (mp_flag(0x180) != 0) {
         if (ResetMap_IsSoloArena()) {
-            Player_InitAmmoWeapons(obj);
-            // A pistola básica da campanha e munição para recarregar na arena.
-            const int16_t pistol = int16_t(kUpgraded[kUpHandguns]);
-            if (Player_EquipWeapon(b, pistol, 0x30) != 0) anim->next_weapon = int8_t(pistol);
-            else anim->next_weapon = kWeaponNone;
+            Player_ResetSoloArenaLoadout(obj);
         } else {
             MP_EquipPlayer(obj);
         }

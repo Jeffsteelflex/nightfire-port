@@ -29,17 +29,14 @@ std::vector<ProvisionalObject> g_provisional_objects;
 #define NF_STUB(name, params) \
     void name params { pending_call(#name); }
 
-NF_STUB(MP_Start, ())
 NF_STUB(MP_PostLoad_Init, ())
 NF_STUB(Cameras_PostLoad, ())
 NF_STUB(Creature_Init, ())
-NF_STUB(MP_Init, ())
 NF_STUB(Car_Init, ())
 
 NF_STUB(MP_objectBeingDeleted, (obj_tag*))
 
 // Chamadas pelo laço do jogo (game.cpp, gameflow.cpp, control.cpp, trigger.cpp).
-NF_STUB(MP_Update, ())
 NF_STUB(Drone_InitOnce, ())
 NF_STUB(Boot_LoadPTPData, ())
 void Boot_GetPTPData(uint8_t** data, uint32_t* size) {
@@ -67,7 +64,6 @@ bool MP_IsTarget(obj_tag*) {
     return false;
 }
 NF_STUB(Car_PlayerHasDied, (obj_tag*))
-NF_STUB(MP_PlayerKilled, (obj_tag*))
 NF_STUB(MP_ReSpawn, (obj_tag*, int16_t))
 NF_STUB(Car_Activate, (obj_tag*, obj_tag*))
 NF_STUB(Camera_Orbit, (viewer_tag*, void*))

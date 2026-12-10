@@ -4,12 +4,12 @@
 
 One human plays a free-for-all match with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
 
-The Multiplayer menu opens a picker for exploring the disc’s eight arenas. The first combat milestone covers one map, one bot, and one match rule. Expanding combat to the other maps and modes, additional bots, split-screen, and online play are follow-up work.
+The Multiplayer menu opens a picker for the disc’s eight arenas. The current training round uses an unarmed stationary opponent on each map. Atlantis is the first map used to verify a complete round. Moving opponents, other modes, additional bots, split-screen, and online play are follow-up work.
 
 ## What the checkout already provides
 
 - The Apple Silicon baseline passed 1,010 unit tests. The `nf_loader_check` run against the local `SLUS-20579` ISO loaded arena `07000023` successfully.
-- The [map loader](../src/engine/resetmap.cpp) recognizes multiplayer arenas and calls `MP_Start` and `MP_PostLoad_Init`. The [game loop](../src/engine/game.cpp) calls `MP_Update`. Those hooks and the kill and respawn callbacks are currently [stubs](../src/engine/modules_stubs.cpp).
+- The [map loader](../src/engine/resetmap.cpp) recognizes multiplayer arenas and calls `MP_Start` and `MP_PostLoad_Init`. The [game loop](../src/engine/game.cpp) calls `MP_Update`. The [solo arena code](../src/engine/solo_arena.cpp) implements the start, update, kill, and respawn flow for the training round.
 - The [player code](../src/engine/player.cpp) already handles weapons, damage, and death. `MP_RegisterBulletHit` tracks the attacker when it recognizes the object as a match participant.
 - The [camera code](../src/engine/view.cpp) uses the local player count. Keep that count at one and track the opponent as a separate match participant. The existing mouse, keyboard, camera, and rendering paths can then serve the human player.
 
@@ -25,10 +25,15 @@ David confirmed that he could spawn and explore `07000023` in the Apple Silicon 
 
 ### Open issues
 
+- **Falling death leaves the player on the death screen.** David fell off a cliff and stayed on the death screen. Verify that an environmental death respawns the player without awarding a point.
+- **Restart can return to the current game.** David selected Restart from the pause menu and resumed play at the current position. Reproduce from the pause menu and check for a fresh spawn and reset round state.
+- **Quit might fail after death.** David initially returned to gameplay after choosing Quit Mission, then successfully returned to the main menu on a retry. A scripted test confirmed that Quit Mission returns to the main menu while the player is alive. Test from the death screen to check the suspected failure.
 - **Objective items appear during the walkthrough.** David saw a Capture the Flag flag, a CD, and a terminal he associated with Uplink. Confirm which modes own each placement. The free-for-all match should spawn its weapon and other relevant pickups and omit objective items for the other modes. Check the filtering before calling free-for-all playable. The stationary-opponent test can proceed while this is open.
 - **Collision on objective props.** David could walk through some of the objective props. Check which props should block movement when their modes are active. For free-for-all, verify that omitted props leave no invisible collision and that any retained solid fixtures still block movement. Full collision behavior for other modes can wait until those modes are implemented.
 
 ## 1. Make a round work with a stationary opponent
+
+The stationary opponent spawns on all eight arenas. In Atlantis, scripted play confirmed normal pistol damage, one point per elimination, a respawn, and a round win at three points. Restart from the pause menu reset the score and spawned a fresh opponent.
 
 1. Extend the existing development entry point in the [app](../src/app/app_main.cpp) and load the arena through the existing map flow. Validate the arena before activating the mode. Gate the new round logic on the explicit launch request, since ordinary `--level` loads can already set the multiplayer flag.
 2. Inspect the arena's spawn markers and choose two distinct valid positions. Spawn the human through the existing player path. Use a stationary opponent as a test fixture and verify that a normal projectile can hit it and receive kill credit through the existing damage path.

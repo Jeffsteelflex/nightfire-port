@@ -280,6 +280,9 @@ enum class PcText : uint16_t {
     ArenaHeading,
     ArenaHelp,
     ArenaBack,
+    ArenaScore,
+    ArenaRoundComplete,
+    ArenaRoundExit,
     FeDriving,
     FeMainHeader,  // o menu principal Modern (src/ui/modern_front.h)
     FeQuit,
