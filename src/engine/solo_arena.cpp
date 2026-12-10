@@ -21,7 +21,6 @@
 #include "engine/resetmap.h"
 #include "engine/text.h"
 #include "engine/txt.h"
-#include "engine/view.h"
 #include "platform/pending.h"
 
 namespace nf::solo_arena {
@@ -56,13 +55,18 @@ struct Spawn {
 
 Round match;
 std::array<Spawn, 2> spawns;
-bool started;
+bool bot_enabled;
 std::array<bool, 2> credited;
 obj_tag* arena_bot;
 
-constexpr uint32_t kAtlantis = 0x07000023;
+constexpr uint32_t kRavine = 0x0700004b;
 
-bool armed_arena() { return GameState.level_file == kAtlantis; }
+bool supports_bot() {
+    if (GameState.level_file == kRavine) return false;
+    return std::any_of(AINetwork.paths, AINetwork.paths + AINetwork.path_count, [](const AIPath_tag& path) {
+        return (path.flags & 0xd) == 0 && path.node_count != 0;
+    });
+}
 
 void spawn_bot() {
     Spawn& spawn = spawns[kOpponent];
@@ -134,20 +138,10 @@ bool choose_spawns() {
     return false;
 }
 
-void respawn(int index) {
-    if (index == kOpponent && armed_arena()) {
-        if (arena_bot != nullptr) {
-            obj_tag* old = arena_bot;
-            arena_bot = nullptr;
-            old->life |= 1;
-        }
-        spawn_bot();
-        return;
-    }
-    obj_tag* obj = glb_players[index];
-    if (obj == nullptr) return;
+void respawn_player() {
+    obj_tag* obj = glb_players[kHuman];
     BLData* player = bloke_of(obj);
-    Spawn& spawn = spawns[index];
+    Spawn& spawn = spawns[kHuman];
     obj->type = 3;
     obj->created = GameState.frame;
     player->armour = 0.0f;
@@ -160,13 +154,10 @@ void respawn(int index) {
     AnimScriptAdd(obj, 0x60001d4);
     Player_ResetSoloArenaLoadout(obj);
     HUD_Reset(player);
-    if (index == kOpponent) player->frozen = 1;
 }
 }  // namespace
 
-bool is_opponent(int index) { return ResetMap_IsSoloArena() && index == kOpponent; }
-bool active() { return started && ResetMap_IsSoloArena(); }
-bool has_armed_opponent() { return active() && armed_arena(); }
+bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
 bool is_bot(const obj_tag* obj) { return obj != nullptr && active() && obj == arena_bot; }
 
 void bot_removed(const obj_tag* obj) {
@@ -175,16 +166,12 @@ void bot_removed(const obj_tag* obj) {
     if (match.respawn[kOpponent] == 0.0f) record_death(kOpponent);
 }
 
-const obj_tag* opponent() {
-    if (!active()) return nullptr;
-    return armed_arena() ? arena_bot : glb_players[kOpponent];
-}
+const obj_tag* opponent() { return active() ? arena_bot : nullptr; }
 
 float opponent_health() {
     const obj_tag* obj = opponent();
     if (obj == nullptr) return 0.0f;
-    return is_bot(obj) ? static_cast<const Drone_tag*>(obj->data)->health
-                       : static_cast<const BLData*>(obj->data)->health;
+    return static_cast<const Drone_tag*>(obj->data)->health;
 }
 
 const Round& round() { return match; }
@@ -200,7 +187,7 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
 void MP_Init() {
     using namespace nf::solo_arena;
     match = {};
-    started = false;
+    bot_enabled = false;
     credited = {};
     arena_bot = nullptr;
     if (!ResetMap_IsSoloArena()) pending_call("MP_Init");
@@ -212,26 +199,16 @@ void MP_Start() {
         pending_call("MP_Start");
         return;
     }
-    if (!choose_spawns()) {
+    if (!supports_bot() || !choose_spawns()) {
         Player_Start();
+        if (glb_players[kHuman] != nullptr) {
+            spawns[kHuman] = {g_player_init_call.pos, g_player_init_call.rot};
+        }
         return;
     }
-
-    if (armed_arena()) {
-        level_tag params{};
-        started = Player_Init(kHuman, &spawns[kHuman].pos, &spawns[kHuman].rot, &params) != nullptr;
-        if (started) match.respawn[kOpponent] = FRAME_RATE_MUL;
-        return;
-    }
-
-    // A câmera do oponente existe para os cálculos do ator, sem viewport nem HUD desenhados.
-    Camera_Create(kOpponent, glb_world, 0, 0, 0, 512, 448);
-    Camera_Enable(kOpponent, 0, 0, nullptr);
     level_tag params{};
-    obj_tag* target = Player_Init(kOpponent, &spawns[kOpponent].pos, &spawns[kOpponent].rot, &params);
-    obj_tag* player = Player_Init(kHuman, &spawns[kHuman].pos, &spawns[kHuman].rot, &params);
-    started = target != nullptr && player != nullptr;
-    if (started) bloke_of(target)->frozen = 1;
+    bot_enabled = Player_Init(kHuman, &spawns[kHuman].pos, &spawns[kHuman].rot, &params) != nullptr;
+    if (bot_enabled) match.respawn[kOpponent] = FRAME_RATE_MUL;
 }
 
 void MP_Update() {
@@ -240,13 +217,18 @@ void MP_Update() {
         pending_call("MP_Update");
         return;
     }
-    if (!started || GS_IsPaused(-1)) return;
+    if (glb_players[kHuman] == nullptr || GS_IsPaused(-1)) return;
     if (arena_bot != nullptr && opponent_health() <= 0.0f && match.respawn[kOpponent] == 0.0f) {
         record_death(kOpponent);
     }
     const unsigned due = match.advance(FRAME_RATE_MUL);
-    for (int i : {kHuman, kOpponent}) {
-        if ((due & (1u << i)) != 0) respawn(i);
+    if ((due & (1u << kHuman)) != 0) respawn_player();
+    if ((due & (1u << kOpponent)) != 0) {
+        if (arena_bot != nullptr) {
+            arena_bot->life |= 1;
+            arena_bot = nullptr;
+        }
+        spawn_bot();
     }
 }
 
@@ -256,7 +238,5 @@ void MP_PlayerKilled(obj_tag* obj) {
         pending_call("MP_PlayerKilled");
         return;
     }
-    if (!started) return;
-    if (obj == glb_players[kOpponent]) record_death(kOpponent);
-    if (obj == glb_players[kHuman]) record_death(kHuman);
+    if (obj != nullptr && obj == glb_players[kHuman]) record_death(kHuman);
 }

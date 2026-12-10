@@ -392,8 +392,6 @@ const Entry kTable[] = {
     {"Escolha uma arena", "Select an arena"},
     {"Treino com um adversário imóvel", "Stationary opponent practice"},
     {"Voltar", "Back"},
-    {"Pontos", "Score"},
-    {"Rodada concluída", "Round complete"},
     {"Esc para reiniciar ou sair", "Esc to restart or quit"},
     {"Bond morreu", "Bond died"},
     {"Você", "You"},

@@ -18,7 +18,6 @@
 //   e Player_EquipKey com uma chave que cairia fora do BLData (o original escreve sem limite).
 
 #include "engine/pickup.h"
-#include "engine/solo_arena.h"
 
 #include <cmath>
 #include <cstdio>
@@ -310,7 +309,6 @@ void Pickup_Update(obj_tag* obj) {
     }
     const float reach = (obj->sphere.w + 1.1f) * (obj->sphere.w + 1.1f);
     for (uint16_t i = 0; i < 4; ++i) {
-        if (nf::solo_arena::is_opponent(i)) continue;
         obj_tag* pl = glb_players[i];
         if (pl == nullptr || int16_t(pl->state) != 1 || pl->type == 0x12) continue;
         if (!(Vec_SqDist3D(&obj->sphere, &pl->pos) < reach)) continue;

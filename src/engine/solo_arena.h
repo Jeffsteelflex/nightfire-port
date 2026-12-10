@@ -21,9 +21,7 @@ struct Round {
     unsigned advance(float ticks);
 };
 
-bool is_opponent(int index);
 bool active();
-bool has_armed_opponent();
 bool is_bot(const obj_tag* obj);
 void bot_removed(const obj_tag* obj);
 const obj_tag* opponent();

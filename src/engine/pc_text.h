@@ -280,8 +280,6 @@ enum class PcText : uint16_t {
     ArenaHeading,
     ArenaHelp,
     ArenaBack,
-    ArenaScore,
-    ArenaRoundComplete,
     ArenaRoundExit,
     ArenaBondDied,
     ArenaYou,

@@ -4,7 +4,7 @@
 
 One human plays a free-for-all match with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
 
-The Multiplayer menu opens a picker for the disc’s eight arenas. Atlantis has one moving, armed opponent. The other seven arenas offer stationary-opponent practice. Bot personalities, other modes, additional bots, split-screen, and online play are follow-up work.
+The Multiplayer menu opens a picker for the disc’s eight arenas. Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen start a round against one moving, armed opponent. Ravine opens for solo exploration. Bot personalities, other modes, additional bots, split-screen, and online play are follow-up work.
 
 ## What the checkout already provides
 
@@ -33,7 +33,7 @@ David confirmed that he could spawn and explore `07000023` in the Apple Silicon 
 
 ## 1. Make a round work with a stationary opponent
 
-The stationary opponent spawns on all eight arenas. In Atlantis, scripted play confirmed normal pistol damage, one point per elimination, a respawn, and a round win at three points. Restart from the pause menu reset the score and spawned a fresh opponent.
+The stationary-opponent milestone verified spawns on all eight arenas. In Atlantis, scripted play confirmed normal pistol damage, one point per elimination, a respawn, and a round win at three points. Restart from the pause menu reset the score and spawned a fresh opponent.
 
 1. Extend the existing development entry point in the [app](../src/app/app_main.cpp) and load the arena through the existing map flow. Validate the arena before activating the mode. Gate the new round logic on the explicit launch request, since ordinary `--level` loads can already set the multiplayer flag.
 2. Inspect the arena's spawn markers and choose two distinct valid positions. Spawn the human through the existing player path. Use a stationary opponent as a test fixture and verify that a normal projectile can hit it and receive kill credit through the existing damage path.
@@ -44,7 +44,7 @@ The stationary opponent spawns on all eight arenas. In Atlantis, scripted play c
 
 ## 2. Give the opponent basic bot behavior
 
-Atlantis uses the campaign character controller with the arena’s navigation graph and a P2K pistol. Both participants use the multiplayer damage rules and score on credited eliminations. Either side can win at three points. Scripted checks verified a ten-node route around cover, a Bond win with the starter pistol, and a player win using the debug launcher loadout. Restart reset a completed round and Quit returned to the main menu. The disc loaded 224 navigation nodes in Atlantis and zero in Ravine.
+The armed opponent uses the campaign character controller with each supported arena’s navigation graph and a P2K pistol. Both participants use the multiplayer damage rules and score on credited eliminations. Either side can win at three points. Scripted checks verified a ten-node route around cover, a Bond win with the starter pistol, and a player win using the debug launcher loadout. Restart reset a completed round and Quit returned to the main menu. The disc loaded 224 navigation nodes in Atlantis and zero in Ravine. On all seven supported arenas, a scripted check observed the bot fire, score an elimination, and the player respawn. A separate check verified movement in Ravine’s solo exploration session.
 
 1. Validate the arena's navigation data and collision with a simple route and a blocked route. Reuse the existing [navigation](../src/engine/ainetwork.h) and [combat helpers](../src/engine/drone_combat.cpp) where they fit. Choose the bot representation after verifying that it can receive damage, get kill credit, and follow a route.
 2. Start with one weapon and a small set of behaviors. The bot locates the human, moves along a valid route, aims, and fires when it has line of sight. Update the bot on simulation ticks and use the same scoring and respawn path as the stationary opponent.

@@ -53,12 +53,12 @@ The aim is to play the original game the way it was made, plus the PC features i
 - **To check on real hardware:** a physical controller (only scripted pad input is tested), and a few fog and tint
   details against the PS2.
 
-- The Multiplayer menu opens a solo arena round. Atlantis has one armed bot and both sides can score. The other
-  seven arenas offer stationary-opponent practice.
+- The Multiplayer menu opens a solo match against one armed bot on seven arenas. Both sides can score. Ravine is
+  available for solo exploration, following the original PS2 map's bot support.
 
 ### Not started or parked
 
-- Additional bot personalities, active bots on other arenas, and multiplayer matches with multiple human players are planned.
+- Additional bot personalities and multiplayer matches with multiple human players are planned.
 - The RTX Remix path (`--renderer d3d9ff`) is an early prototype and is parked.
 
 ## Requirements

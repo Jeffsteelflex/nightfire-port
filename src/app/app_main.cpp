@@ -42,7 +42,7 @@
 //                         do usuário: é só para ele, não pode ser compartilhado. Nunca dentro de um repositório git
 //   --out <arquivo.exe>   com --pack-disc: onde gravar (padrão: <executável>-personal.exe ao lado dele)
 //   --pack-no-movies      com --pack-disc: sem os filmes (uns 850 MB a menos)
-//   --solo-arena <hash>   começa o treino com um adversário parado numa arena do disco
+//   --solo-arena <hash>   abre uma arena solo do disco com um bot nas fases compatíveis
 //   --level <hash>        começa direto nessa fase (sem o menu principal); sem ele, o menu principal do jogo
 //                         (07000048: idioma, cartão, "Press START", o menu, os codinomes e o mapa das missões)
 //   --save-dir <pasta>    a pasta do cartão de memória (os perfis; padrão: saves\ ao lado do executável). Com
@@ -3019,15 +3019,13 @@ int nf_app_main(int argc, wchar_t** argv) {
                 const bool complete = match.finished();
                 const float half_width = complete ? 245.0f : 122.0f;
                 const nf::ui::Rect panel{center - half_width, top, center + half_width, top + (complete ? 94.0f : 48.0f)};
-                const bool versus_bot = nf::solo_arena::has_armed_opponent();
-                const std::wstring score = nf::ui::widen(PcText_Get(versus_bot ? PcText::ArenaYou : PcText::ArenaScore)) +
-                                           L" " + std::to_wstring(match.score[0]) +
-                                           (versus_bot ? L"   Bond " + std::to_wstring(match.score[1])
-                                                       : L" / " + std::to_wstring(nf::solo_arena::kScoreLimit));
+                const std::wstring score = nf::ui::widen(PcText_Get(PcText::ArenaYou)) +
+                                           L" " + std::to_wstring(match.score[nf::solo_arena::kHuman]) +
+                                           L"   Bond " + std::to_wstring(match.score[nf::solo_arena::kOpponent]);
                 nf::ui::DrawList hud;
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
-                const PcText result = !versus_bot ? PcText::ArenaRoundComplete :
-                                      match.score[0] >= nf::solo_arena::kScoreLimit ? PcText::ArenaYouWin : PcText::ArenaBondWins;
+                const PcText result = match.score[nf::solo_arena::kHuman] >= nf::solo_arena::kScoreLimit
+                                          ? PcText::ArenaYouWin : PcText::ArenaBondWins;
                 const auto title = complete ? nf::ui::widen(PcText_Get(result)) : score;
                 hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, title, tokens.type.prompt, tokens.color.text,
                          nf::ui::Align::Centre);

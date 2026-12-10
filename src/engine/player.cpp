@@ -223,7 +223,7 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     Sound_StopAllWithId(0x12);
     Sound_StopAllWithId(0x3d);
     Sound_StopAllWithId(0xf0);
-    if (!nf::solo_arena::is_opponent(index)) Camera_Enable(uint32_t(index), 1, 1, nullptr);
+    Camera_Enable(uint32_t(index), 1, 1, nullptr);
     Camera_SetFade(uint16_t(index), -45.0f, 0xff, 1);
     control_init_collision(obj);
     b->aim_x = 0.0f;
@@ -321,10 +321,8 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->menu = -1;
     b->blur = 0xff;
     b->air = 100.0f;
-    if (!nf::solo_arena::is_opponent(index)) {
-        HUD_Init(b, obj);
-        HUD_Update(b, obj);
-    }
+    HUD_Init(b, obj);
+    HUD_Update(b, obj);
     Player_InitWeapon(b, obj, level);
     Player_InitGrapple(b, obj);
     Camera_SetUpdator(uint16_t(index), obj, Player_PositionCamera);
@@ -761,7 +759,7 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
     Player_SetCamMode(b, 0);
     Player_SetHealth(b, 0.0f);
     obj->state = 2;
-    if (mp_flag(0x180) != 0 && !nf::solo_arena::is_opponent(b->player)) {
+    if (mp_flag(0x180) != 0) {
         char* text = Txt_GetStringFromHeap(0);
         const int32_t me = b->player;
         const int16_t by = mp_game_i16(me, 0x20);
@@ -769,7 +767,7 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
         const char* format = Txt_BindLabel(killer == -2 || killer == -1 ? 0x2000037 : 0x2000038, 0);
         if (text != nullptr && format != nullptr) {
             const int32_t name = killer == -2 || killer == -1 ? me : by;
-            const char* name_text = nf::solo_arena::has_armed_opponent() && killer == nf::solo_arena::kOpponent
+            const char* name_text = nf::solo_arena::active() && killer == nf::solo_arena::kOpponent
                                         ? "Bond"
                                         : reinterpret_cast<const char*>(MPSettings + name * 0x30);
             std::sprintf(text, format, name_text);
@@ -807,7 +805,6 @@ void Player_HandleDeath(obj_tag* obj) {
         }
         return;
     }
-    if (nf::solo_arena::is_opponent(b->player)) return;
     if (!death_panel_on(b)) HUD_Enable(b->hud, 0xc, 1, 0);
     if (ResetMap_IsSoloArena()) return;
     if (uint32_t(FRAME_RATE_INT * 5) <= GameState.frame - obj->created) {
@@ -853,7 +850,7 @@ void Player_Update(obj_tag* obj) {
         --b->active;
         return;
     }
-    if (GS_IsPaused(b->player) || (!nf::solo_arena::is_opponent(b->player) && nf::solo_arena::finished())) return;
+    if (GS_IsPaused(b->player) || nf::solo_arena::finished()) return;
     obj->unknown_103[3] = 0.5f <= b->visibility ? uint8_t(int32_t(b->visibility * 255.0f)) : 0x28;
     const float d = 2.0f - b->visibility;
     float vis = b->visibility + d * REC_FRAME_RATE * 0.05f;
