@@ -1,13 +1,11 @@
 #include "engine/solo_arena.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <limits>
 
 #include "engine/anim.h"
 #include "engine/build.h"
-#include "engine/collide.h"
 #include "engine/drone.h"
 #include "engine/game.h"
 #include "engine/gameflow.h"
@@ -22,6 +20,8 @@
 #include "engine/resetmap.h"
 #include "engine/text.h"
 #include "engine/txt.h"
+#include "engine/vecmath.h"
+#include "engine/view.h"
 #include "platform/pending.h"
 
 namespace nf::solo_arena {
@@ -56,7 +56,10 @@ struct Spawn {
 
 Round match;
 Rules match_rules;
-std::array<Spawn, 2> spawns;
+constexpr int kMaxSpawnPoints = 64;
+constexpr float kMinSpawnDistanceSq = 2.0f;  // MP_GetSpawnPoint
+std::array<Spawn, kMaxSpawnPoints> spawn_points;
+int spawn_count;
 bool bot_enabled;
 std::array<bool, 2> credited;
 obj_tag* arena_bot;
@@ -68,8 +71,50 @@ bool supports_bot() {
     });
 }
 
+// MP_RegisterSpawnPoint: o ponto de comparação fica 1,6 m acima do chão.
+void ground_spawns() {
+    int valid = 0;
+    for (int i = 0; i < spawn_count; ++i) {
+        Spawn spawn = spawn_points[i];
+        spawn.pos.y += 0.1f;
+        cel_tag* room = build_FindCel(&spawn.pos, glb_world);
+        if (room == nullptr || !build_PointOnFloor(room, nullptr, &spawn.pos, 3.0f, nullptr)) continue;
+        spawn.pos.y += 1.6f;
+        spawn_points[valid++] = spawn;
+    }
+    spawn_count = valid;
+}
+
+int choose_spawn(const obj_tag* other) {
+    std::array<int, kMaxSpawnPoints> eligible{};
+    uint32_t count = 0;
+    float best = -std::numeric_limits<float>::infinity();
+    for (int i = 0; i < spawn_count; ++i) {
+        float priority = 0.0f;
+        if (other != nullptr) {
+            const float distance = Vec_SqDist3D(&spawn_points[i].pos, &other->pos);
+            if (distance < kMinSpawnDistanceSq) continue;
+            if (match_rules.spawn_mode == SpawnMode::Near) priority = -distance;
+            if (match_rules.spawn_mode == SpawnMode::Far) priority = distance;
+        }
+        if (priority < best) continue;
+        if (priority > best) {
+            best = priority;
+            count = 0;
+        }
+        eligible[count++] = i;
+    }
+    return count != 0 ? eligible[Rand_Rand(count)] : -1;
+}
+
 void spawn_bot() {
-    Spawn& spawn = spawns[kOpponent];
+    obj_tag* player = glb_players[kHuman];
+    const int point = choose_spawn(player->type == 3 ? player : nullptr);
+    if (point < 0) {
+        match.respawn[kOpponent] = 60.0f;
+        return;
+    }
+    Spawn spawn = spawn_points[point];
     level_tag params{};
     params.params[0] = 0x05000007;  // Bond
     params.params[5] = 6;           // Attacker
@@ -79,6 +124,7 @@ void spawn_bot() {
         match.respawn[kOpponent] = 60.0f;
         return;
     }
+    match.spawn_index[kOpponent] = point;
     NDrone2_PostLoad_Init(arena_bot);
     auto* drone = static_cast<Drone_tag*>(arena_bot->data);
     drone->health = drone->max_health = float(match_rules.bot_health);
@@ -94,54 +140,17 @@ void record_death(int victim) {
     }
 }
 
-// Escolhe pontos do mapa com chão e visão entre si. Prefere manter o primeiro ponto do jogador.
-bool choose_spawns() {
-    struct Candidate {
-        Spawn spawn{};
-        cel_tag* room = nullptr;
-    };
-    std::array<Candidate, kPlayerStarts> candidates{};
-    const uint32_t count = player_start_positions_index;
-    for (uint32_t i = 0; i < count; ++i) {
-        const auto& marker = player_start[i];
-        if (marker.kind != 1) continue;
-        Candidate& c = candidates[i];
-        c.spawn = {marker.pos, marker.rot};
-        _VECTOR& pos = c.spawn.pos;
-        pos.y += 0.1f;
-        c.room = build_FindCel(&pos, glb_world);
-        if (c.room != nullptr && !build_PointOnFloor(c.room, nullptr, &pos, 3.0f, nullptr)) c.room = nullptr;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
-        const auto& a = candidates[i];
-        if (a.room == nullptr) continue;
-        _VECTOR from = a.spawn.pos;
-        from.y += 1.65f;
-        float best = std::numeric_limits<float>::infinity();
-        for (uint32_t j = 0; j < count; ++j) {
-            const auto& b = candidates[j];
-            if (b.room == nullptr || std::fabs(a.spawn.pos.y - b.spawn.pos.y) > 0.65f) continue;
-            _VECTOR to = b.spawn.pos;
-            to.y += 1.65f;
-            const float dx = to.x - from.x;
-            const float dz = to.z - from.z;
-            const float distance = dx * dx + dz * dz;
-            if (distance < 16.0f || distance >= best) continue;
-            if (!Collide_LineOfSight(&from, &to, a.room, nullptr, nullptr, 9)) continue;
-            best = distance;
-            spawns = {a.spawn, b.spawn};
-            spawns[kHuman].rot.y = std::atan2(dx, dz);
-            spawns[kOpponent].rot.y = std::atan2(-dx, -dz);
-        }
-        if (std::isfinite(best)) return true;
-    }
-    return false;
-}
-
 void respawn_player() {
     obj_tag* obj = glb_players[kHuman];
     BLData* player = bloke_of(obj);
-    Spawn& spawn = spawns[kHuman];
+    const obj_tag* other = opponent_health() > 0.0f ? arena_bot : nullptr;
+    const int point = choose_spawn(other);
+    if (point < 0 && spawn_count != 0) {
+        match.respawn[kHuman] = 60.0f;
+        return;
+    }
+    Spawn spawn = point >= 0 ? spawn_points[point] : Spawn{g_player_init_call.pos, g_player_init_call.rot};
+    match.spawn_index[kHuman] = point;
     obj->type = 3;
     obj->created = GameState.frame;
     player->armour = 0.0f;
@@ -162,6 +171,14 @@ void configure(const Rules& settings) {
     match_rules.weapon_set = std::clamp(settings.weapon_set, 0, kPickupSets - 1);
 }
 const Rules& rules() { return match_rules; }
+
+void register_spawn(const _VECTOR& pos, const _VECTOR& rot, uint16_t group) {
+    // Arena usa os dois grupos de equipe e os pontos neutros. O grupo 2 é ignorado pelo original.
+    if (group == 2 || spawn_count >= kMaxSpawnPoints) return;
+    spawn_points[spawn_count++] = {pos, rot};
+}
+
+int spawn_point_count() { return spawn_count; }
 
 bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
 bool is_bot(const obj_tag* obj) { return obj != nullptr && active() && obj == arena_bot; }
@@ -193,6 +210,7 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
 void MP_Init() {
     using namespace nf::solo_arena;
     match = {};
+    spawn_count = 0;
     match.score_limit = match_rules.score_limit;
     bot_enabled = false;
     credited = {};
@@ -210,15 +228,19 @@ void MP_Start() {
         pending_call("MP_Start");
         return;
     }
-    if (!supports_bot() || !choose_spawns()) {
+    const bool have_marker = spawn_count != 0;
+    const Spawn fallback = have_marker ? spawn_points.front() : Spawn{};
+    ground_spawns();
+    const int point = choose_spawn(nullptr);
+    if (!have_marker) {
         Player_Start();
-        if (glb_players[kHuman] != nullptr) {
-            spawns[kHuman] = {g_player_init_call.pos, g_player_init_call.rot};
-        }
         return;
     }
     level_tag params{};
-    bot_enabled = Player_Init(kHuman, &spawns[kHuman].pos, &spawns[kHuman].rot, &params) != nullptr;
+    Spawn spawn = point >= 0 ? spawn_points[point] : fallback;
+    if (Player_Init(kHuman, &spawn.pos, &spawn.rot, &params) == nullptr) return;
+    match.spawn_index[kHuman] = point;
+    bot_enabled = spawn_count > 1 && supports_bot();
     if (bot_enabled) match.respawn[kOpponent] = FRAME_RATE_MUL;
 }
 

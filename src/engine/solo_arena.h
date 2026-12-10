@@ -4,6 +4,7 @@
 #include <cstdint>
 
 struct obj_tag;
+struct _VECTOR;
 
 namespace nf::solo_arena {
 
@@ -13,6 +14,9 @@ constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
 constexpr uint32_t kRavine = 0x0700004b;
 
+enum class SpawnMode { Near, Far, Random };
+constexpr int kSpawnModeCount = 3;
+
 struct Rules {
     int score_limit = kScoreLimit;
     int player_health = 100;
@@ -21,6 +25,7 @@ struct Rules {
     bool professional = false;
     bool location_damage = true;
     int weapon_set = 0;
+    SpawnMode spawn_mode = SpawnMode::Random;
 };
 
 struct Launch {
@@ -30,10 +35,13 @@ struct Launch {
 
 void configure(const Rules& rules);
 const Rules& rules();
+void register_spawn(const _VECTOR& pos, const _VECTOR& rot, uint16_t group);
+int spawn_point_count();
 
 struct Round {
     std::array<float, 2> respawn{};
     std::array<int, 2> score{};
+    std::array<int, 2> spawn_index{-1, -1};
 
     int score_limit = kScoreLimit;
 

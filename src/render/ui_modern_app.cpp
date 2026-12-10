@@ -173,7 +173,12 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
                                                                 0, 0, 0, 0, 0x1000327};
         std::vector<ui::ArenaSetup::Entry> weapon_sets;
         for (uint32_t i = 0; i < names.size(); ++i) weapon_sets.push_back(entry(i, names[i], descriptions[i], 0));
-        arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets));
+        // P_MPENVIROMODS_Handler: Near, Far, Random.
+        ui::ArenaSetup::RespawnChoices respawn_choices{
+            entry(0, 0x1b0, 0x100002f, 0), entry(1, 0x1b1, 0x1000030, 0), entry(2, 0x1b2, 0x1000031, 0),
+        };
+        arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets),
+                    std::move(respawn_choices));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {

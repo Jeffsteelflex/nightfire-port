@@ -49,11 +49,12 @@ PcText title(ArenaSetup::Page page) {
 }  // namespace
 
 void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
-                      std::vector<Entry> weapon_sets) {
+                      std::vector<Entry> weapon_sets, RespawnChoices respawn_choices) {
     maps_ = std::move(maps);
     scenarios_ = std::move(scenarios);
     characters_ = std::move(characters);
     weapon_sets_ = std::move(weapon_sets);
+    respawn_choices_ = std::move(respawn_choices);
     history_.clear();
     setup_ = {};
     page_ = Page::Players;
@@ -130,8 +131,11 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
         }
-        case Page::Environment:
-            return {{text(PcText::ArenaRespawn), Locked, later}, {text(PcText::ArenaFixedGuns), Locked, later}};
+        case Page::Environment: {
+            const Entry& choice = respawn_choices_[int(rules.spawn_mode)];
+            return {{text(PcText::ArenaRespawn), Respawn, choice.title, choice.description},
+                    {text(PcText::ArenaFixedGuns), Locked, later}};
+        }
     }
     return {};
 }
@@ -200,6 +204,11 @@ void ArenaSetup::adjust(Action action, int direction) {
         case Action::WeaponSet: {
             const int count = int(weapon_sets_.size());
             rules.weapon_set = (rules.weapon_set + direction + count) % count;
+            break;
+        }
+        case Action::Respawn: {
+            const int count = solo_arena::kSpawnModeCount;
+            rules.spawn_mode = solo_arena::SpawnMode((int(rules.spawn_mode) + direction + count) % count);
             break;
         }
         default: break;
@@ -341,7 +350,8 @@ std::string ArenaSetup::describe() const {
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bot " + std::to_string(setup_.rules.bot) +
            " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
-           std::to_string(setup_.rules.bot_health) + " weapon_set " + std::to_string(setup_.rules.weapon_set);
+           std::to_string(setup_.rules.bot_health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
+           " spawn_mode " + std::to_string(int(setup_.rules.spawn_mode));
 }
 
 }  // namespace nf::ui

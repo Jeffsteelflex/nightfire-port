@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -20,8 +21,10 @@ public:
     enum class Page { Players, Map, Scenario, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
                       Rules, PlayerMods, Environment };
 
+    using RespawnChoices = std::array<Entry, solo_arena::kSpawnModeCount>;
+
     void open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
-              std::vector<Entry> weapon_sets);
+              std::vector<Entry> weapon_sets, RespawnChoices respawn_choices);
     void close() { open_ = false; }
     bool active() const { return open_; }
     Page page() const { return page_; }
@@ -33,7 +36,7 @@ public:
 private:
     enum class Action { Locked, Next, Map, Scenario, Character, Bots, BotCharacter, Rules, PlayerMods,
                         Environment, Start, PlayerHealth, BotEnabled, BotHealth, ScoreLimit, Professional,
-                        LocationDamage, WeaponSet };
+                        LocationDamage, WeaponSet, Respawn };
     struct Row {
         std::wstring label;
         Action action;
@@ -60,6 +63,7 @@ private:
     const Entry* selected_map() const;
 
     std::vector<Entry> maps_, scenarios_, characters_, weapon_sets_;
+    RespawnChoices respawn_choices_{};
     std::vector<Location> history_;
     NavState nav_;
     Page page_ = Page::Players;

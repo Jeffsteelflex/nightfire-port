@@ -11,6 +11,7 @@
 #include "engine/modules.h"
 #include "engine/parsemap.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/door.h"
 #include "engine/drone.h"
@@ -164,9 +165,7 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
         case 0x25:
             if (main_map && multiplayer()) {
                 if (ResetMap_IsSoloArena()) {
-                    // O parâmetro de uma arena é um grupo, não um canal do início de campanha.
-                    level_tag spawn{};
-                    Player_AddNewStartPos(&pos, &rot, 1, &spawn);
+                    nf::solo_arena::register_spawn(pos, rot, uint16_t(level->params[0]));
                 } else {
                     pending("MP_RegisterSpawnPoint");
                 }

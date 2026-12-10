@@ -60,6 +60,8 @@ The playable path supports one local player as Bond in Arena. It can launch with
 
 Under **Player modifiers**, **Weapon set** uses the disc's 11 presets for the player's starting weapon and the map's weapon slots. Random draws five distinct weapons when the round starts or restarts. Respawning uses the same set for the rest of the round.
 
+Under **Environment modifiers**, **Respawn** defaults to **Random**. **Near** and **Far** choose the nearest or farthest available point from the other agent. With no live opponent, the game chooses a random point. Both agents use the map's own spawn positions and facing directions when they enter or respawn.
+
 ## Verification
 
 - Use disc-free tests for score attribution, duplicate death notifications, respawn timing, pause, victory for either participant, and cleanup on replay or exit.

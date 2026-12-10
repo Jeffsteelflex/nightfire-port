@@ -1016,6 +1016,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         std::fprintf(f, "arena rules score_limit %d player_health %d bot_health %d bot %d professional %d location_damage %d weapon_set %d\n",
                      rules.score_limit, rules.player_health, rules.bot_health, rules.bot, rules.professional,
                      rules.location_damage, rules.weapon_set);
+        const auto& points = nf::solo_arena::round().spawn_index;
+        std::fprintf(f, "arena spawn mode %d points %d player %d opponent %d\n",
+                     int(rules.spawn_mode), nf::solo_arena::spawn_point_count(), points[0], points[1]);
     }
     if (nf::solo_arena::active()) {
         const auto* target = nf::solo_arena::opponent();
