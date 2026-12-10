@@ -1,0 +1,71 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "engine/solo_arena.h"
+#include "ui/modern_input.h"
+
+namespace nf::ui {
+
+class ArenaSetup {
+public:
+    struct Entry {
+        uint32_t id;
+        std::wstring title;
+        std::wstring description;
+        uint32_t image = 0;
+    };
+
+    enum class Page { Players, Map, Scenario, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
+                      Rules, PlayerMods, Environment };
+
+    void open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters);
+    void close() { open_ = false; }
+    bool active() const { return open_; }
+    Page page() const { return page_; }
+    solo_arena::Launch frame(float dt, const UiInput& in, const Canvas& canvas, const Tokens& tokens);
+    void draw(DrawList& list, const Frame& frame) const;
+    void images(ImageList& list, const Frame& frame) const;
+    std::string describe() const;
+
+private:
+    enum class Action { Locked, Next, Map, Scenario, Character, Bots, BotCharacter, Rules, PlayerMods,
+                        Environment, Start, PlayerHealth, BotEnabled, BotHealth, ScoreLimit, Professional,
+                        LocationDamage };
+    struct Row {
+        std::wstring label;
+        Action action;
+        std::wstring value{};
+        std::wstring description{};
+        uint32_t image = 0;
+        uint32_t id = 0;
+    };
+    struct Location {
+        Page page;
+        int focus;
+    };
+
+    std::vector<Row> rows() const;
+    Rect row_rect(const Tokens& tokens, int index) const;
+    Rect back_rect(const Tokens& tokens) const;
+    Rect image_rect(const Tokens& tokens) const;
+    void align_scroll();
+    void go(Page page, int focus = 0);
+    void back();
+    solo_arena::Launch choose(const Row& row);
+    static bool adjustable(Action action);
+    void adjust(Action action, int direction);
+    const Entry* selected_map() const;
+
+    std::vector<Entry> maps_, scenarios_, characters_;
+    std::vector<Location> history_;
+    NavState nav_;
+    Page page_ = Page::Players;
+    int focus_ = 0;
+    int first_ = 0;
+    bool open_ = false;
+    solo_arena::Launch setup_{};
+};
+
+}  // namespace nf::ui

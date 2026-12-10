@@ -26,17 +26,21 @@ constexpr uint32_t kControlAddr = 0x01700200u;  // um controle falso para os tra
 constexpr uint32_t kHeapAddr = 0x01710000u;   // o que Menu_Malloc devolve
 constexpr uint32_t kLineSize = 12;
 std::vector<ArenaMenuEntry> arena_entries;
+std::vector<ArenaMenuChoice> scenarios;
+std::vector<ArenaMenuChoice> characters;
 
-void import_arena_entries(const Elf& elf, const MipsMachine& image) {
-    const auto symbol = elf.find("mp_level");
-    if (!symbol || symbol->size != 8 * sizeof(M_ITEM)) return;
-    for (uint32_t i = 0; i < symbol->size; i += sizeof(M_ITEM)) {
-        const uint32_t row = symbol->value + i;
-        const uint32_t level = image.read32(row + offsetof(M_ITEM, value));
-        if (ResetMap_IsMultiplayerArena(level)) {
-            arena_entries.push_back({level, image.read32(row + offsetof(M_ITEM, name))});
-        }
+std::vector<ArenaMenuChoice> import_arena_choices(const Elf& elf, const MipsMachine& image, const char* name,
+                                                 uint32_t count) {
+    const auto symbol = elf.find(name);
+    if (!symbol || symbol->size != count * sizeof(M_ITEM)) return {};
+    std::vector<ArenaMenuChoice> entries;
+    entries.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t row = symbol->value + i * sizeof(M_ITEM);
+        entries.push_back({image.read32(row + offsetof(M_ITEM, value)), image.read32(row + offsetof(M_ITEM, name)),
+                           image.read32(row + offsetof(M_ITEM, text)), image.read32(row + offsetof(M_ITEM, image))});
     }
+    return entries;
 }
 
 uint32_t function(const Elf& elf, const char* name) {
@@ -162,14 +166,24 @@ uint32_t import_list(const Elf& elf, Strings& strings, const char* handler, MENU
 }  // namespace
 
 const std::vector<ArenaMenuEntry>& arena_menu_entries() { return arena_entries; }
+const std::vector<ArenaMenuChoice>& arena_scenarios() { return scenarios; }
+const std::vector<ArenaMenuChoice>& arena_characters() { return characters; }
 
 bool init_menu_tables(const Elf& elf, std::string* error, std::vector<std::string>* log) {
     arena_entries.clear();
+    scenarios.clear();
+    characters.clear();
     try {
         Menu_PortClearTables();
         MipsMachine image;
         image.load(elf);
-        import_arena_entries(elf, image);
+        for (const auto& item : import_arena_choices(elf, image, "mp_level", 8)) {
+            if (ResetMap_IsMultiplayerArena(item.value)) {
+                arena_entries.push_back({item.value, item.name_label, item.description_label, item.image});
+            }
+        }
+        scenarios = import_arena_choices(elf, image, "mp_scenario", 13);
+        characters = import_arena_choices(elf, image, "mp_characters", 29);
         Strings strings(image);
         import_credits(elf, strings, log);
         NisListCount = import_list(elf, strings, "C_NIS_Handler__FUcP9M_CONTROLUiUiii", NisListSource, kNisListMax);
@@ -189,6 +203,8 @@ bool init_menu_tables(const Elf& elf, std::string* error, std::vector<std::strin
     }
     Menu_PortClearTables();
     arena_entries.clear();
+    scenarios.clear();
+    characters.clear();
     return false;
 }
 

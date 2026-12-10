@@ -1,0 +1,330 @@
+#include "ui/arena_setup.h"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+#include "engine/pc_text.h"
+
+namespace nf::ui {
+namespace {
+
+constexpr uint32_t kArena = 1;
+constexpr int kVisibleRows = 8;
+constexpr float kRowHeight = 66.0f;
+constexpr float kRowsTop = 202.0f;
+constexpr std::array kHealth{50, 75, 100, 125, 150};
+constexpr std::array kScores{1, 3, 5, 10, 15, 20};
+
+std::wstring text(PcText label) { return widen(PcText_Utf8(label, PcText_Language())); }
+std::wstring toggle(bool on) { return text(on ? PcText::On : PcText::Off); }
+
+template <size_t N>
+int next_value(const std::array<int, N>& values, int current, int direction) {
+    const int index = int(std::lower_bound(values.begin(), values.end(), current) - values.begin());
+    return values[std::clamp(index + direction, 0, int(N) - 1)];
+}
+
+PcText title(ArenaSetup::Page page) {
+    using Page = ArenaSetup::Page;
+    switch (page) {
+        case Page::Players: return PcText::ArenaPlayers;
+        case Page::Map: return PcText::ArenaHeading;
+        case Page::Scenario: return PcText::ArenaScenario;
+        case Page::Character: return PcText::ArenaCharacter;
+        case Page::Handicap: return PcText::ArenaHandicap;
+        case Page::Options: return PcText::ArenaOptions;
+        case Page::Bots: return PcText::ArenaBots;
+        case Page::BotCharacter: return PcText::ArenaBotCharacter;
+        case Page::BotSettings: return PcText::ArenaBotSettings;
+        case Page::Rules: return PcText::ArenaRules;
+        case Page::PlayerMods: return PcText::ArenaPlayerMods;
+        case Page::Environment: return PcText::ArenaEnvironment;
+    }
+    return PcText::ArenaMultiplayer;
+}
+
+}  // namespace
+
+void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters) {
+    maps_ = std::move(maps);
+    scenarios_ = std::move(scenarios);
+    characters_ = std::move(characters);
+    history_.clear();
+    setup_ = {};
+    page_ = Page::Players;
+    focus_ = first_ = 0;
+    nav_.reset();
+    if (scenarios_.empty()) scenarios_.push_back({kArena, L"Arena", {}});
+    if (characters_.empty()) characters_.push_back({0, L"Bond", {}});
+    open_ = !maps_.empty();
+}
+
+std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
+    using enum Action;
+    const auto& rules = setup_.rules;
+    const bool ravine = setup_.level == solo_arena::kRavine;
+    const std::wstring later = text(PcText::ComingSoon);
+    const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
+        std::vector<Row> list;
+        for (const Entry& entry : entries) {
+            const bool enabled = action == Map || entry.id == allowed;
+            list.push_back({entry.title, enabled ? action : Locked, enabled ? L"" : later,
+                            entry.description, entry.image, entry.id});
+        }
+        return list;
+    };
+    switch (page_) {
+        case Page::Players: {
+            std::vector<Row> list{{L"1 " + text(PcText::ArenaPlayer), Next}};
+            for (int i = 2; i <= 4; ++i) {
+                list.push_back({std::to_wstring(i) + L" " + text(PcText::ArenaLocalPlayers), Locked, later});
+            }
+            return list;
+        }
+        case Page::Map:
+            return choices(maps_, Map, 0);
+        case Page::Scenario:
+            return choices(scenarios_, Scenario, kArena);
+        case Page::Character:
+        case Page::BotCharacter:
+            return choices(characters_, Character, 0);
+        case Page::Handicap: {
+            const int bonus = rules.player_health - 100;
+            const std::wstring value = (bonus > 0 ? L"+" : L"") + std::to_wstring(bonus);
+            return {{text(PcText::ArenaHandicap), PlayerHealth, value, text(PcText::ArenaHandicapHelp)},
+                    {text(PcText::ArenaContinue), Next}};
+        }
+        case Page::Options:
+            return {{text(ravine || !rules.bot ? PcText::ArenaExplore : PcText::ArenaStart), Start},
+                    {text(PcText::ArenaBots), ravine ? Locked : Bots, ravine ? L"" : (rules.bot ? L"1 / 4" : L"0 / 4"),
+                     ravine ? text(PcText::ArenaNoBots) : L""},
+                    {text(PcText::ArenaRules), ravine ? Locked : Rules,
+                     ravine ? L"" : text(PcText::ArenaScoreLimit) + L"  " + std::to_wstring(rules.score_limit)},
+                    {text(PcText::ArenaPlayerMods), PlayerMods},
+                    {text(PcText::ArenaEnvironment), Environment}};
+        case Page::Bots:
+            return {{L"Bot 1", BotCharacter, rules.bot ? characters_.front().title : toggle(false),
+                     {}, characters_.front().image},
+                    {L"Bot 2", Locked, later}, {L"Bot 3", Locked, later}, {L"Bot 4", Locked, later}};
+        case Page::BotSettings:
+            return {{text(PcText::ArenaPlaying), BotEnabled, toggle(rules.bot)},
+                    {text(PcText::ArenaHealth), BotHealth, std::to_wstring(rules.bot_health)},
+                    {text(PcText::ArenaMoveSpeed), Locked, later}, {text(PcText::ArenaPersonality), Locked, later},
+                    {text(PcText::ArenaAggression), Locked, later}, {text(PcText::ArenaAccuracy), Locked, later},
+                    {text(PcText::ArenaReaction), Locked, later}, {text(PcText::ArenaRecovery), Locked, later}};
+        case Page::Rules:
+            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(PcText::ArenaFinishRule)},
+                    {text(PcText::ArenaDuration), Locked, later}, {text(PcText::ArenaLives), Locked, later}};
+        case Page::PlayerMods:
+            return {{text(PcText::ArenaFriendlyFire), Locked, later}, {text(PcText::ArenaWeaponSet), Locked, later},
+                    {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
+                    {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
+        case Page::Environment:
+            return {{text(PcText::ArenaRespawn), Locked, later}, {text(PcText::ArenaFixedGuns), Locked, later}};
+    }
+    return {};
+}
+
+void ArenaSetup::align_scroll() {
+    first_ = std::clamp(first_, std::max(0, focus_ - kVisibleRows + 1), focus_);
+}
+
+void ArenaSetup::go(Page page, int focus) {
+    history_.push_back({page_, focus_});
+    page_ = page;
+    focus_ = focus;
+    first_ = 0;
+    align_scroll();
+    nav_.reset();
+}
+
+void ArenaSetup::back() {
+    if (history_.empty()) {
+        close();
+        return;
+    }
+    page_ = history_.back().page;
+    focus_ = history_.back().focus;
+    first_ = 0;
+    align_scroll();
+    history_.pop_back();
+    nav_.reset();
+}
+
+solo_arena::Launch ArenaSetup::choose(const Row& row) {
+    using enum Action;
+    switch (row.action) {
+        case Locked: break;
+        case Next: go(page_ == Page::Players ? Page::Map : Page::Options); break;
+        case Map: {
+            setup_.level = row.id;
+            const auto entry = std::find_if(scenarios_.begin(), scenarios_.end(), [](const Entry& e) { return e.id == kArena; });
+            go(Page::Scenario, entry != scenarios_.end() ? int(entry - scenarios_.begin()) : 0);
+            break;
+        }
+        case Scenario: go(Page::Character); break;
+        case Character: go(page_ == Page::Character ? Page::Handicap : Page::BotSettings); break;
+        case Bots: go(Page::Bots); break;
+        case BotCharacter: go(Page::BotCharacter); break;
+        case Rules: go(Page::Rules); break;
+        case PlayerMods: go(Page::PlayerMods); break;
+        case Environment: go(Page::Environment); break;
+        case Start: close(); return setup_;
+        default: adjust(row.action, 1); break;
+    }
+    return {};
+}
+
+bool ArenaSetup::adjustable(Action action) { return action >= Action::PlayerHealth; }
+
+void ArenaSetup::adjust(Action action, int direction) {
+    auto& rules = setup_.rules;
+    switch (action) {
+        case Action::PlayerHealth: rules.player_health = next_value(kHealth, rules.player_health, direction); break;
+        case Action::BotHealth: rules.bot_health = next_value(kHealth, rules.bot_health, direction); break;
+        case Action::ScoreLimit: rules.score_limit = next_value(kScores, rules.score_limit, direction); break;
+        case Action::BotEnabled: rules.bot = !rules.bot; break;
+        case Action::Professional: rules.professional = !rules.professional; break;
+        case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
+        default: break;
+    }
+}
+
+Rect ArenaSetup::row_rect(const Tokens& tokens, int index) const {
+    const float y = kRowsTop + float(index - first_) * kRowHeight;
+    return {tokens.space.mid_x0, y, tokens.space.desc_x1, y + kRowHeight - 3.0f};
+}
+
+Rect ArenaSetup::back_rect(const Tokens& tokens) const {
+    return {tokens.space.left_x, 945.0f, tokens.space.left_x + 230.0f, 1001.0f};
+}
+
+Rect ArenaSetup::image_rect(const Tokens& tokens) const {
+    const float x = tokens.space.left_x;
+    return {x, 385.0f, x + 310.0f, 595.0f};
+}
+
+solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& canvas, const Tokens& tokens) {
+    if (!open_) return {};
+    nav_.read(in, canvas, dt, tokens, true);
+    const bool click = nav_.pressed && nav_.inside;
+    if (nav_.fire(Nav::Back) || nav_.back || (click && back_rect(tokens).contains(nav_.mx, nav_.my))) {
+        back();
+        return {};
+    }
+    const auto list = rows();
+    if (list.empty()) return {};
+    if (nav_.fire(Nav::Up) || nav_.wheel > 0.0f) focus_ = std::max(0, focus_ - 1);
+    if (nav_.fire(Nav::Down) || nav_.wheel < 0.0f) focus_ = std::min(int(list.size()) - 1, focus_ + 1);
+    align_scroll();
+    if (nav_.inside && (nav_.moved || click)) {
+        for (int i = first_; i < std::min(int(list.size()), first_ + kVisibleRows); ++i) {
+            if (!row_rect(tokens, i).contains(nav_.mx, nav_.my)) continue;
+            focus_ = i;
+            if (click) {
+                if (adjustable(list[i].action) && nav_.mx >= row_rect(tokens, i).x1 - 240.0f) {
+                    adjust(list[i].action, nav_.mx < row_rect(tokens, i).x1 - 180.0f ? -1 : 1);
+                    return {};
+                }
+                return choose(list[i]);
+            }
+            break;
+        }
+    }
+    if (nav_.fire(Nav::Left)) adjust(list[focus_].action, -1);
+    if (nav_.fire(Nav::Right)) adjust(list[focus_].action, 1);
+    return nav_.fire(Nav::Select) ? choose(list[focus_]) : solo_arena::Launch{};
+}
+
+const ArenaSetup::Entry* ArenaSetup::selected_map() const {
+    const auto entry = std::find_if(maps_.begin(), maps_.end(), [&](const Entry& e) { return e.id == setup_.level; });
+    return entry != maps_.end() ? &*entry : nullptr;
+}
+
+void ArenaSetup::images(ImageList& images, const Frame& frame) const {
+    const auto list = rows();
+    if (focus_ >= int(list.size()) || list[focus_].image == 0) return;
+    ImageCmd image{};
+    image.hash = list[focus_].image;
+    image.r = image_rect(frame.tk);
+    image.whole = true;
+    image.alpha = 0.97f;
+    images.push_back(image);
+}
+
+void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
+    const auto& tk = f.tk;
+    const auto& sp = tk.space;
+    const float x = sp.left_x;
+    dl.text({x, 106.0f, sp.mid_x0 - 38.0f, 156.0f}, text(PcText::ArenaMultiplayer), tk.type.header, tk.color.accent);
+    const Rect heading{x, 178.0f, sp.mid_x0 - 40.0f, 310.0f};
+    const std::wstring label = text(title(page_));
+    dl.text(heading, label, fit_style(f, label, tk.type.page_title, heading.w(), 34.0f), tk.color.text);
+    draw_hairline(dl, f, x, sp.mid_x0 - 58.0f, 330.0f, 1.0f);
+    dl.fill({x, 329.0f, x + 64.0f, 332.0f}, tk.color.accent);
+
+    const auto list = rows();
+    const Row* current = focus_ < int(list.size()) ? &list[focus_] : nullptr;
+    const Entry* map = selected_map();
+    if (map != nullptr && page_ != Page::Map) {
+        dl.text({sp.mid_x0, 120.0f, sp.desc_x1, 165.0f}, map->title, tk.type.header, tk.color.text_2, Align::Right);
+    }
+
+    if (current != nullptr && current->image != 0) {
+        const Rect art = image_rect(tk);
+        dl.stroke({art.x0 - 6.0f, art.y0 - 6.0f, art.x1 + 6.0f, art.y1 + 6.0f}, tk.color.hairline_2, 1.0f);
+    }
+    for (int i = first_; i < std::min(int(list.size()), first_ + kVisibleRows); ++i) {
+        const Row& item = list[i];
+        const Rect row = row_rect(tk, i);
+        const bool focused = i == focus_;
+        const RowState state{focused, item.action == Action::Locked, 1.0f, focused ? 1.0f : 0.0f};
+        if (focused) {
+            dl.fill(row, tk.color.accent.with_alpha(0.11f), 3.0f);
+            dl.fill({row.x0, row.y0 + 8.0f, row.x0 + 3.0f, row.y1 - 8.0f}, tk.color.accent);
+        }
+        draw_row_label(dl, f, row, item.label, state, 18.0f);
+        if (adjustable(item.action)) {
+            const auto color = focused ? tk.color.accent_hi : tk.color.text_2;
+            dl.text({row.x1 - 240.0f, row.y0, row.x1 - 180.0f, row.y1}, L"‹", tk.type.label, color, Align::Centre);
+            dl.text({row.x1 - 180.0f, row.y0, row.x1 - 60.0f, row.y1}, item.value, tk.type.label, color, Align::Centre);
+            dl.text({row.x1 - 60.0f, row.y0, row.x1, row.y1}, L"›", tk.type.label, color, Align::Centre);
+        } else if (!item.value.empty()) {
+            draw_info_value(dl, f, row, item.value, state);
+        }
+        draw_hairline(dl, f, row.x0, row.x1, row.y1, 0.6f);
+    }
+    if (list.size() > kVisibleRows) {
+        draw_scroll(dl, f, sp.desc_x1 + 12.0f, kRowsTop, kRowsTop + kVisibleRows * kRowHeight,
+                    float(kVisibleRows) / float(list.size()), float(first_) / float(list.size() - kVisibleRows), 1.0f);
+    }
+    if (current != nullptr && !current->description.empty()) {
+        float y = current->image != 0 ? 640.0f : 390.0f;
+        for (const auto& line : wrap_lines(f, current->description, tk.type.body, sp.mid_x0 - x - 75.0f)) {
+            if (y >= 900.0f) break;
+            dl.text({x, y, sp.mid_x0 - 60.0f, y + 36.0f}, line, tk.type.body, tk.color.text_2);
+            y += 34.0f;
+        }
+    }
+    dl.line(x, 926.0f, sp.desc_x1, 926.0f, tk.color.hairline_2, 1.0f);
+    const Rect back = back_rect(tk);
+    const bool hover = nav_.inside && back.contains(nav_.mx, nav_.my);
+    dl.text(back, (nav_.device == 1 ? L"B   " : L"Esc   ") + text(PcText::ArenaBack),
+            tk.type.prompt, hover ? tk.color.accent_hi : tk.color.text_2);
+    const std::wstring hint = current != nullptr && adjustable(current->action)
+                                ? L"← →   " + text(PcText::ArenaAdjust)
+                                : (nav_.device == 1 ? L"A   " : L"Enter   ") + text(PcText::ArenaSelect);
+    dl.text({sp.mid_x0, 945.0f, sp.desc_x1, 1001.0f}, hint, tk.type.prompt, tk.color.text_2, Align::Right);
+}
+
+std::string ArenaSetup::describe() const {
+    static const char* const pages[] = {"players", "map", "scenario", "character", "handicap", "options", "bots",
+                                      "bot_character", "bot_settings", "rules", "player_mods", "environment"};
+    return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
+           " score_limit " + std::to_string(setup_.rules.score_limit) + " bot " + std::to_string(setup_.rules.bot) +
+           " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
+           std::to_string(setup_.rules.bot_health);
+}
+
+}  // namespace nf::ui

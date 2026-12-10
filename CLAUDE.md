@@ -2448,10 +2448,10 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 ## Status (update this section with every milestone)
 
 Done:
-- Solo arena (`--solo-arena <hash>`): Multiplayer lists all eight arenas in both menu styles. Seven arenas have one
-  armed opponent driven by the campaign character controller. Both participants can score and win at three points.
-  Ravine opens for solo exploration. Apple Silicon smoke tests verified that the bot fired and scored on each
-  supported arena and the player respawned. All 1,016 native unit tests passed.
+- Solo arena (`--solo-arena <hash>`): Multiplayer opens a setup flow for player count, map, scenario, character,
+  and match options. The map, scenario, and character entries come from the PS2 disc. The playable solo Arena
+  path supports one optional bot, health settings, a score limit, and damage modifiers. Seven arenas support
+  the bot and Ravine opens for exploration.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

@@ -26,8 +26,19 @@ bool init_menu_tables(const Elf& elf, std::string* error, std::vector<std::strin
 struct ArenaMenuEntry {
     uint32_t level;
     uint32_t name_label;
+    uint32_t description_label;
+    uint32_t image;
 };
 const std::vector<ArenaMenuEntry>& arena_menu_entries();
+
+struct ArenaMenuChoice {
+    uint32_t value;
+    uint32_t name_label;
+    uint32_t description_label;
+    uint32_t image;
+};
+const std::vector<ArenaMenuChoice>& arena_scenarios();
+const std::vector<ArenaMenuChoice>& arena_characters();
 
 // Devolve quantos códigos (vezes estados) conferem; `report` recebe as diferenças (vazio se nenhuma) ou o erro.
 int check_special_codenames(const Elf& elf, std::string* report);

@@ -54,15 +54,14 @@ struct Spawn {
 };
 
 Round match;
+Rules match_rules;
 std::array<Spawn, 2> spawns;
 bool bot_enabled;
 std::array<bool, 2> credited;
 obj_tag* arena_bot;
 
-constexpr uint32_t kRavine = 0x0700004b;
-
 bool supports_bot() {
-    if (GameState.level_file == kRavine) return false;
+    if (!match_rules.bot || GameState.level_file == kRavine) return false;
     return std::any_of(AINetwork.paths, AINetwork.paths + AINetwork.path_count, [](const AIPath_tag& path) {
         return (path.flags & 0xd) == 0 && path.node_count != 0;
     });
@@ -81,7 +80,7 @@ void spawn_bot() {
     }
     NDrone2_PostLoad_Init(arena_bot);
     auto* drone = static_cast<Drone_tag*>(arena_bot->data);
-    drone->health = drone->max_health = 100.0f;
+    drone->health = drone->max_health = float(match_rules.bot_health);
 }
 
 void record_death(int victim) {
@@ -146,16 +145,19 @@ void respawn_player() {
     obj->created = GameState.frame;
     player->armour = 0.0f;
     player->air = 100.0f;
-    player->health_shown = 100.0f;
+    player->health_shown = float(match_rules.player_health);
     player->pitch = player->pitch_target = 0.0f;
     player->look_state = 3;
-    Player_SetHealth(player, 100.0f);
+    Player_SetHealth(player, float(match_rules.player_health));
     Player_StandAtNewPosition(obj, &spawn.pos, &spawn.rot, 0);
     AnimScriptAdd(obj, 0x60001d4);
     Player_ResetSoloArenaLoadout(obj);
     HUD_Reset(player);
 }
 }  // namespace
+
+void configure(const Rules& settings) { match_rules = settings; }
+const Rules& rules() { return match_rules; }
 
 bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
 bool is_bot(const obj_tag* obj) { return obj != nullptr && active() && obj == arena_bot; }
@@ -187,6 +189,7 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
 void MP_Init() {
     using namespace nf::solo_arena;
     match = {};
+    match.score_limit = match_rules.score_limit;
     bot_enabled = false;
     credited = {};
     arena_bot = nullptr;

@@ -11,12 +11,32 @@ constexpr int kHuman = 0;
 constexpr int kOpponent = 1;
 constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
+constexpr uint32_t kRavine = 0x0700004b;
+
+struct Rules {
+    int score_limit = kScoreLimit;
+    int player_health = 100;
+    int bot_health = 100;
+    bool bot = true;
+    bool professional = false;
+    bool location_damage = true;
+};
+
+struct Launch {
+    uint32_t level = 0;
+    Rules rules;
+};
+
+void configure(const Rules& rules);
+const Rules& rules();
 
 struct Round {
     std::array<float, 2> respawn{};
     std::array<int, 2> score{};
 
-    bool finished() const { return score[kHuman] >= kScoreLimit || score[kOpponent] >= kScoreLimit; }
+    int score_limit = kScoreLimit;
+
+    bool finished() const { return score[kHuman] >= score_limit || score[kOpponent] >= score_limit; }
     bool eliminate(int victim, bool credited);
     unsigned advance(float ticks);
 };

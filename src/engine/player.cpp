@@ -303,7 +303,9 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->armour = 0.0f;
     b->unknown_8b4 = 0.0f;
     b->unknown_8bc = 1.0f;
-    if (mp_flag(0x180) != 0) {
+    if (ResetMap_IsSoloArena()) {
+        health = float(nf::solo_arena::rules().player_health);
+    } else if (mp_flag(0x180) != 0) {
         int32_t bonus;
         std::memcpy(&bonus, MPSettings + b->player * 0x30 + 0x2c, 4);
         health = float(bonus) + 100.0f;
@@ -622,7 +624,7 @@ bool MP_RegisterBulletHit(int16_t player, obj_tag* shooter, float health) {
 
 float Player_MultiplayerDamage(float damage, int16_t location) {
     if (location != -1) damage = damage * Plr_DMod_Multi;
-    if (mp_flag(0x1c8) != 0) {
+    if (ResetMap_IsSoloArena() ? nf::solo_arena::rules().location_damage : mp_flag(0x1c8) != 0) {
         switch (int16_t(location - 5)) {
             case 0:
                 damage = damage * Plr_DMod_Head;
@@ -647,7 +649,7 @@ float Player_MultiplayerDamage(float damage, int16_t location) {
                 break;
         }
     }
-    if (mp_flag(0x1bc) != 0) damage = damage * 3.0f;
+    if (ResetMap_IsSoloArena() ? nf::solo_arena::rules().professional : mp_flag(0x1bc) != 0) damage *= 3.0f;
     return damage;
 }
 

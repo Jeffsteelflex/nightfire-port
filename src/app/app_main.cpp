@@ -1011,6 +1011,11 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (f == nullptr) return;
     // Só do PC: as opções de vídeo em vigor (o renderizador) e a página de opções do menu.
     std::fprintf(f, "%s\n", video.c_str());
+    if (ResetMap_IsSoloArena()) {
+        const auto& rules = nf::solo_arena::rules();
+        std::fprintf(f, "arena rules score_limit %d player_health %d bot_health %d bot %d professional %d location_damage %d\n",
+                     rules.score_limit, rules.player_health, rules.bot_health, rules.bot, rules.professional, rules.location_damage);
+    }
     if (nf::solo_arena::active()) {
         const auto* target = nf::solo_arena::opponent();
         const auto& round = nf::solo_arena::round();
@@ -2189,9 +2194,11 @@ int nf_app_main(int argc, wchar_t** argv) {
         // pedido espera ali; sem filme de abertura (a fase pedida carrega direto).
         size_t pending_level = SIZE_MAX;
         bool pending_solo_arena = false;
-        const auto request_level = [&](size_t index, int direction, bool solo_arena = false) {
+        nf::solo_arena::Rules pending_arena_rules;
+        const auto request_level = [&](size_t index, int direction, bool solo_arena = false, nf::solo_arena::Rules rules = {}) {
             pending_level = index;
             pending_solo_arena = solo_arena;
+            pending_arena_rules = rules;
             step = direction;
         };
         const auto start_pending_level = [&]() {
@@ -2201,6 +2208,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             loaded = false;
             main_requested = true;
             const uint32_t level = uint32_t(std::stoul(levels[level_index], nullptr, 16));
+            nf::solo_arena::configure(pending_arena_rules);
             ResetMap_SetSoloArena(pending_solo_arena ? level : 0);
             nf::set_card(pending_solo_arena ? nullptr : folder_card.get());
             if (pending_solo_arena && MenuManager_Exists(0) != 0) MenuManager_Delete(0);
@@ -2697,11 +2705,12 @@ int nf_app_main(int argc, wchar_t** argv) {
                 // As telas Modern seguem os menus do jogo (a pausa, o fim de missão, o resultado) e só abrem com o
                 // estilo Modern em vigor.
                 modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern);
-                if (const uint32_t arena = modern.take_arena()) {
+                const auto arena = modern.take_arena();
+                if (arena.level != 0) {
                     char hash[9];
-                    std::snprintf(hash, sizeof(hash), "%08x", arena);
+                    std::snprintf(hash, sizeof(hash), "%08x", arena.level);
                     const auto it = std::find(levels.begin(), levels.end(), hash);
-                    if (it != levels.end()) request_level(size_t(it - levels.begin()), 1, true);
+                    if (it != levels.end()) request_level(size_t(it - levels.begin()), 1, true, arena.rules);
                 }
                 // A roda de armas (engine/weapon_wheel.h): o comando seguro (o teclado e o controle da tabela de teclas),
                 // o movimento do mouse deste quadro (aberta, ele é dela: não chega ao jogo) e o analógico direito. Só com o
@@ -3024,7 +3033,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                                            L"   Bond " + std::to_wstring(match.score[nf::solo_arena::kOpponent]);
                 nf::ui::DrawList hud;
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
-                const PcText result = match.score[nf::solo_arena::kHuman] >= nf::solo_arena::kScoreLimit
+                const PcText result = match.score[nf::solo_arena::kHuman] >= match.score_limit
                                           ? PcText::ArenaYouWin : PcText::ArenaBondWins;
                 const auto title = complete ? nf::ui::widen(PcText_Get(result)) : score;
                 hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, title, tokens.type.prompt, tokens.color.text,

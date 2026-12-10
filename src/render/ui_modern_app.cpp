@@ -106,7 +106,7 @@ void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries) {
     Menu_PortSetArenaPicker(available_ && !arena_entries_.empty());
 }
 
-uint32_t ModernUiApp::take_arena() { return std::exchange(chosen_arena_, 0); }
+solo_arena::Launch ModernUiApp::take_arena() { return std::exchange(chosen_arena_, {}); }
 
 bool ModernUiApp::active() const {
     return arena_.active() || pause_.active() || fail_.active() || results_.active() || front_.active() || warning_.active();
@@ -115,7 +115,7 @@ bool ModernUiApp::active() const {
 uint32_t ModernUiApp::hidden_2d() const {
     // O fim de missão pela morte deixa o HUD (só a cortina de sangue está nele); as outras telas cobrem todo o 2D do
     // jogo (num fracasso por objetivo o HUD ainda mostra a vida e a munição).
-    if (pause_.active() || results_.active() || front_.active() || warning_.active()) return ~0u;
+    if (arena_.active() || pause_.active() || results_.active() || front_.active() || warning_.active()) return ~0u;
     if (fail_.active()) return fail_.died() ? 1u << kMenuCamera : ~0u;
     return 0;
 }
@@ -147,14 +147,24 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
         warning_.close();
     }
     if (Menu_PortTakeArenaPickerRequest()) {
-        std::vector<ui::ArenaPicker::Entry> entries;
-        for (const auto& entry : arena_entries_) {
-            const char* name = Txt_BindLabel(entry.name_label, 0);
-            wchar_t fallback[12];
-            std::swprintf(fallback, std::size(fallback), L"%08x", entry.level);
-            entries.push_back({entry.level, name != nullptr && *name != 0 ? ui::widen(name) : fallback});
-        }
-        arena_.open(std::move(entries));
+        const auto from_label = [](uint32_t label) {
+            const char* value = label != 0 ? Txt_BindLabel(label, 0) : nullptr;
+            return value != nullptr ? ui::widen(value) : std::wstring{};
+        };
+        const auto entry = [&](uint32_t id, uint32_t name, uint32_t description, uint32_t image) {
+            std::wstring title = from_label(name);
+            if (title.empty()) {
+                wchar_t hash[9];
+                std::swprintf(hash, std::size(hash), L"%08x", id);
+                title = hash;
+            }
+            return ui::ArenaSetup::Entry{id, std::move(title), from_label(description), image};
+        };
+        std::vector<ui::ArenaSetup::Entry> maps, scenarios, characters;
+        for (const auto& row : arena_entries_) maps.push_back(entry(row.level, row.name_label, row.description_label, row.image));
+        for (const auto& row : arena_scenarios()) scenarios.push_back(entry(row.value, row.name_label, row.description_label, row.image));
+        for (const auto& row : arena_characters()) characters.push_back(entry(row.value, row.name_label, row.description_label, row.image));
+        arena_.open(std::move(maps), std::move(scenarios), std::move(characters));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {
@@ -272,12 +282,30 @@ void ModernUiApp::draw(const std::vector<DrawItem>& overlay, const FrameParams& 
         ui::DrawList veil;
         front_.build_veil(veil, cv, measure);
         renderer_->draw_modern(veil, cv);
-        ui::ImageList pictures;
-        front_.images(pictures, cv);
-        draw_images(pictures, cv, frame);
-        ui::DrawList dl;
-        front_.build(dl, cv, measure);
-        renderer_->draw_modern(dl, cv);
+        if (!arena_.active()) {
+            ui::ImageList pictures;
+            front_.images(pictures, cv);
+            draw_images(pictures, cv, frame);
+            ui::DrawList dl;
+            front_.build(dl, cv, measure);
+            renderer_->draw_modern(dl, cv);
+        }
+    }
+    if (arena_.active()) {
+        const ui::Frame setup_frame{tokens_, cv, measure};
+        if (!front_.active()) {
+            ui::DrawList background;
+            background.fill({cv.left, cv.top, cv.right, cv.bottom}, tokens_.color.ground);
+            ui::draw_background(background, setup_frame, 1.0f);
+            renderer_->draw_modern(background, cv);
+        }
+        ui::ImageList images;
+        arena_.images(images, setup_frame);
+        draw_images(images, cv, frame);
+        ui::DrawList setup;
+        arena_.draw(setup, setup_frame);
+        renderer_->draw_modern(setup, cv);
+        return;
     }
     const float scene_blur = std::max({pause_.background(), fail_.background(), warning_.background()});
     if (scene_blur > 0.0f) renderer_->blur_background(scene_blur);
@@ -292,7 +320,6 @@ void ModernUiApp::draw(const std::vector<DrawItem>& overlay, const FrameParams& 
     results_.build(dl, cv, measure);
     pause_.build(dl, cv, measure);
     warning_.build(dl, cv, measure);
-    if (arena_.active()) arena_.draw(dl, cv, tokens_);
     renderer_->draw_modern(dl, cv);
 }
 
@@ -348,7 +375,7 @@ std::string ModernUiApp::describe() const {
     std::string s = pause_.options().describe();
     s += " | desenho " + (renderer_ != nullptr ? renderer_->modern_describe() : std::string("-"));
     s += " tokens " + tokens_status_;
-    if (arena_.active()) s += "\narena_picker maps " + std::to_string(arena_.count());
+    if (arena_.active()) s += "\n" + arena_.describe();
     char bridge[256];
     MenuModern_Describe(bridge, sizeof(bridge));
     s += "\n" + pause_.describe() + "\n" + fail_.describe() + "\n" + results_.describe() + "\n" + front_.describe() + "\n" +

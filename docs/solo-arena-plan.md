@@ -52,6 +52,12 @@ The armed opponent uses the campaign character controller with each supported ar
 
 **Exit criteria.** The human can launch the arena, finish a round against a moving and shooting bot, see the result, and play another round in the same app session.
 
+## Multiplayer setup
+
+The modern setup flow visits local player count, map, scenario, character, health handicap, and match options. Map, scenario, and character entries are loaded from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable also has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment modifiers.
+
+The playable path supports one local player as Bond in Arena. It can launch with one bot or open the map for exploration. The menu applies the player’s health handicap, bot health, score limit, professional mode, and location damage. A restart retains the match settings. Ravine opens for exploration. Additional seats, scenarios, characters, bot slots, and modifiers appear as unavailable while their gameplay is pending.
+
 ## Verification
 
 - Use disc-free tests for score attribution, duplicate death notifications, respawn timing, pause, victory for either participant, and cleanup on replay or exit.

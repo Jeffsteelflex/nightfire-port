@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "game/menu_tables.h"
-#include "ui/arena_picker.h"
+#include "ui/arena_setup.h"
 #include "ui/modern_end.h"
 #include "ui/modern_front.h"
 #include "ui/modern_pause.h"
@@ -70,7 +70,7 @@ public:
         movie_loop_ = looping;
     }
     void set_arena_entries(std::vector<ArenaMenuEntry> entries);
-    uint32_t take_arena();
+    solo_arena::Launch take_arena();
     std::string describe() const;
     const ui::PauseScreen& pause() const { return pause_; }
     // Os tokens em vigor (a roda de armas, ui/modern_wheel.h, desenha com eles).
@@ -96,9 +96,9 @@ private:
     ui::FailScreen fail_;
     ui::ResultsScreen results_;
     ui::FrontScreen front_;
-    ui::ArenaPicker arena_;
+    ui::ArenaSetup arena_;
     std::vector<ArenaMenuEntry> arena_entries_;
-    uint32_t chosen_arena_ = 0;
+    solo_arena::Launch chosen_arena_;
     ui::WarningScreen warning_;
     ui::Cat last_ = ui::Cat::Video;
     bool available_ = false;

@@ -53,8 +53,8 @@ The aim is to play the original game the way it was made, plus the PC features i
 - **To check on real hardware:** a physical controller (only scripted pad input is tested), and a few fog and tint
   details against the PS2.
 
-- The Multiplayer menu opens a solo match against one armed bot on seven arenas. Both sides can score. Ravine is
-  available for solo exploration, following the original PS2 map's bot support.
+- The Multiplayer setup menu guides one local player through map, scenario, character, and match options. The seven
+  bot-supported arenas can host a solo match against one armed bot. Ravine opens for exploration.
 
 ### Not started or parked
 
