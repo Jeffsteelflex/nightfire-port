@@ -88,15 +88,6 @@ _VECTOR Target_293;
 constexpr uint32_t kHudTag = 0x2704;  // etiqueta de memória do HUD (Mem_Malloc)
 constexpr uint32_t kStringSize = 0x168;  // tamanho de uma string do heap do Txt_*
 
-// Objeto do radar do multijogador (RADAROBJ, 0x20 bytes; MP_GetRadarObjects).
-struct RadarObj {
-    _VECTOR pos;      // 0x00
-    uint32_t colour;  // 0x10
-    uint16_t icon;    // 0x14 índice em TexUV.291
-    uint8_t pad[10];
-};
-static_assert(sizeof(RadarObj) == 0x20);
-
 HUDINFO_tag* hud_of(const BLData* b) { return static_cast<HUDINFO_tag*>(b->hud); }
 viewer_tag* viewer_of(const BLData* b) { return glb_viewer[b->player]; }
 
@@ -1669,14 +1660,15 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     const float half_w = float(radar->w) * 0.45f;
     Mat_Inverse(&v->camera, &InvM_292);
     RADAROBJ* list = nullptr;
-    const uint32_t objects = MP_GetRadarObjects(obj, &list);
-    radar->priority = rd<int32_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x28) != 0 ? int8_t(0x1e) : int8_t(-1);
-    const uint16_t max_dots = pane->create->extra;
+    const bool enabled = rd<int32_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x28) != 0;
+    const uint32_t objects = enabled ? MP_GetRadarObjects(obj, &list) : 0;
+    radar->priority = enabled ? int8_t(0x1e) : int8_t(-1);
+    const uint16_t max_dots = pane->create->extra >> 1;
     uint32_t used = 0;
     if (objects != 0 && max_dots != 0) {
         uint32_t k = 0;
         do {
-            const auto* r = reinterpret_cast<const RadarObj*>(list) + k;
+            const RADAROBJ* r = &list[k];
             RotPreTransVec(&InvM_292, &r->pos, &Target_293);
             float len = Vec_NormaliseLen(&Target_293, &Target_293);
             Target_293.z = -Target_293.z;
@@ -1687,8 +1679,9 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             len = len * 0.02f;
             if (1.0f < len) len = 1.0f;
             sprite* d = dots[used];
-            k = uint16_t(k + 1);
-            used = uint16_t(used + 1);
+            ++k;
+            ++used;
+            if (d == nullptr) continue;
             d->x = int16_t(int32_t(Target_293.x * len * half_w + float(radar->x) + 0.5f + float(radar->w) * 0.5f));
             d->y = int16_t(int32_t(Target_293.z * len * float(radar_h) * 0.45f + float(radar->y) + 0.5f +
                                    float(radar->h) * 0.5f));
@@ -1703,9 +1696,9 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             d->priority = 0x1c;
         } while (k < objects && used < pane->create->extra);
     }
-    while (used < uint32_t(pane->create->extra >> 1)) {
-        dots[used]->priority = -1;
-        used = uint16_t(used + 1);
+    while (used < max_dots) {
+        sprite* dot = dots[used++];
+        if (dot != nullptr) dot->priority = -1;
     }
     sprite* assassin = nullptr;
     sprite* target_mark = nullptr;
@@ -2107,6 +2100,15 @@ int HUD_Describe(const BLData* b, char* out, size_t size) {
     put(" sangue %u (%d)", uint32_t(b->pain_flash), arrows);
     const sprite* cross = hud->crosshair;
     put(" mira %d", cross != nullptr && cross->priority != -1 ? 1 : 0);
+    const HUDPANE_tag& radar = hud->panes[kHudRadar];
+    if (radar.valid != 0 && radar.count != 0 && radar.extra != nullptr) {
+        const auto* dots = reinterpret_cast<const P32<sprite>*>(nf::raw(radar.extra));
+        put(" radar");
+        for (uint16_t i = 0; i < (radar.create->extra >> 1); ++i) {
+            const sprite* dot = dots[i];
+            if (dot != nullptr && dot->priority != -1) put(" %d,%d", dot->x, dot->y);
+        }
+    }
     const HUDPANE_tag& blood = hud->panes[kHudBlood];
     put(" cortina %u/%u", uint32_t(blood.enabled), uint32_t(blood.state));
     return n;

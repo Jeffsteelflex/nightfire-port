@@ -41,6 +41,7 @@ int spawn_point_count();
 struct Round {
     std::array<float, 2> respawn{};
     std::array<int, 2> score{};
+    std::array<int, 2> deaths{};
     std::array<int, 2> spawn_index{-1, -1};
 
     int score_limit = kScoreLimit;

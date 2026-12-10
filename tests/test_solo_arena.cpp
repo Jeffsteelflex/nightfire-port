@@ -10,6 +10,7 @@ TEST(solo_arena_scores_once_per_credited_elimination_and_ends_at_three) {
         CHECK(match.eliminate(kOpponent, true));
         CHECK(!match.eliminate(kOpponent, true));
         CHECK(match.score[kHuman] == score && match.score[kOpponent] == 0);
+        CHECK(match.deaths[kOpponent] == score && match.deaths[kHuman] == 0);
         if (score < kScoreLimit) {
             CHECK(!match.finished());
             CHECK(match.advance(0.0f) == 0);
@@ -27,6 +28,7 @@ TEST(solo_arena_does_not_score_for_uncredited_deaths) {
     CHECK(match.eliminate(kOpponent, false));
     CHECK(match.eliminate(kHuman, false));
     CHECK(match.score[kHuman] == 0 && match.score[kOpponent] == 0);
+    CHECK(match.deaths[kHuman] == 1 && match.deaths[kOpponent] == 1);
     CHECK(match.advance(kRespawnTicks) == 3u);
     CHECK(!match.finished());
 }

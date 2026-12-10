@@ -1019,6 +1019,8 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         const auto& points = nf::solo_arena::round().spawn_index;
         std::fprintf(f, "arena spawn mode %d points %d player %d opponent %d\n",
                      int(rules.spawn_mode), nf::solo_arena::spawn_point_count(), points[0], points[1]);
+        const auto& round = nf::solo_arena::round();
+        std::fprintf(f, "arena player kills %d deaths %d\n", round.score[0], round.deaths[0]);
     }
     if (nf::solo_arena::active()) {
         const auto* target = nf::solo_arena::opponent();
@@ -3033,30 +3035,22 @@ int nf_app_main(int argc, wchar_t** argv) {
                     modern.draw_wheel(nf::ui::make_wheel_view(g_wheel, wkey, wglyph), frame);
                 }
             }
-            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::active()) {
+            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::finished()) {
                 const auto& match = nf::solo_arena::round();
                 const auto cv = nf::ui::make_canvas(renderer.width(), renderer.height());
                 const auto& tokens = modern.tokens();
                 const float center = (cv.left + cv.right) * 0.5f;
                 const float top = cv.top + 26.0f;
-                const bool complete = match.finished();
-                const float half_width = complete ? 245.0f : 122.0f;
-                const nf::ui::Rect panel{center - half_width, top, center + half_width, top + (complete ? 94.0f : 48.0f)};
-                const std::wstring score = nf::ui::widen(PcText_Get(PcText::ArenaYou)) +
-                                           L" " + std::to_wstring(match.score[nf::solo_arena::kHuman]) +
-                                           L"   Bond " + std::to_wstring(match.score[nf::solo_arena::kOpponent]);
+                const nf::ui::Rect panel{center - 245.0f, top, center + 245.0f, top + 94.0f};
                 nf::ui::DrawList hud;
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
                 const PcText result = match.score[nf::solo_arena::kHuman] >= match.score_limit
                                           ? PcText::ArenaYouWin : PcText::ArenaBondWins;
-                const auto title = complete ? nf::ui::widen(PcText_Get(result)) : score;
-                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, title, tokens.type.prompt, tokens.color.text,
+                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, nf::ui::widen(PcText_Get(result)),
+                         tokens.type.prompt, tokens.color.text, nf::ui::Align::Centre);
+                hud.text({panel.x0, top + 49.0f, panel.x1, panel.y1},
+                         nf::ui::widen(PcText_Get(PcText::ArenaRoundExit)), tokens.type.prompt, tokens.color.text_2,
                          nf::ui::Align::Centre);
-                if (complete) {
-                    hud.text({panel.x0, top + 49.0f, panel.x1, panel.y1},
-                             nf::ui::widen(PcText_Get(PcText::ArenaRoundExit)), tokens.type.prompt, tokens.color.text_2,
-                             nf::ui::Align::Centre);
-                }
                 renderer.draw_modern(hud, cv);
             }
             renderer.gpu_frame_end();

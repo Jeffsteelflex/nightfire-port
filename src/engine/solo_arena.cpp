@@ -28,6 +28,7 @@ namespace nf::solo_arena {
 
 bool Round::eliminate(int victim, bool credited) {
     if (victim < kHuman || victim > kOpponent || finished() || respawn[victim] > 0.0f) return false;
+    ++deaths[victim];
     if (credited) ++score[1 - victim];
     if (finished()) {
         respawn.fill(0.0f);
@@ -272,4 +273,39 @@ void MP_PlayerKilled(obj_tag* obj) {
         return;
     }
     if (obj != nullptr && obj == glb_players[kHuman]) record_death(kHuman);
+}
+
+// [decomp] 0x00189730 MP_GetPlayerScore (Arena)
+char* MP_GetPlayerScore(uint16_t player) {
+    using namespace nf::solo_arena;
+    if (!ResetMap_IsSoloArena()) {
+        pending_call("MP_GetPlayerScore");
+        return nullptr;
+    }
+    if (player != kHuman) return nullptr;
+    char* numbers = Txt_GetStringFromHeap(0);
+    if (numbers != nullptr) {
+        std::snprintf(numbers, kStringHeapSize, "\n%d\n%d", round().score[player], round().deaths[player]);
+    }
+    return numbers;
+}
+
+// [decomp] 0x00189840 MP_GetRadarObjects (Arena)
+uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
+    using namespace nf::solo_arena;
+    *list = nullptr;
+    if (!ResetMap_IsSoloArena()) {
+        pending_call("MP_GetRadarObjects");
+        return 0;
+    }
+    const obj_tag* bot = opponent();
+    if (observer == nullptr || bot == nullptr || observer == bot || (bot->life & 1) != 0 ||
+        opponent_health() <= 0.0f) {
+        return 0;
+    }
+    static RADAROBJ contact{};
+    contact.pos = {bot->matrix.m[3][0], bot->matrix.m[3][1], bot->matrix.m[3][2], bot->matrix.m[3][3]};
+    contact.colour = 0x7f7f7fff;  // Arena: ponto cinza, ícone 0
+    *list = &contact;
+    return 1;
 }
