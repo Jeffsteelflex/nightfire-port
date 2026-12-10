@@ -11,6 +11,7 @@
 //   não inicializados no original; aqui fica o w da posição do osso e 0.
 
 #include "engine/drone.h"
+#include "engine/solo_arena.h"
 
 #include <cmath>
 #include <cstring>
@@ -786,6 +787,7 @@ void Drone_GetOpponentInfo(Drone_tag* drone, obj_tag* obj) {
 // Tick de um personagem: antes (distâncias, canais, temporizadores), o controle do tipo (ou o padrão),
 // depois (morte), a animação (ou o avanço sem animar de Drone_AnimInfo +4) e as chamadas de animação.
 void Drone_Control(obj_tag* obj) {
+    if (nf::solo_arena::is_bot(obj) && nf::solo_arena::finished() && drone_of(obj)->health > 0.0f) return;
     if ((&NPCGlobals)->enabled == 0 || Drone_bDisableSystem != 0) return;
     if (bots_on() && (obj->type == 0x11 || Control_Plr2Ind(obj) < 0)) return;
     Drone_tag* d = drone_of(obj);
@@ -1046,6 +1048,7 @@ uint32_t NDrone2_DoAnimation(Drone_tag* drone) {
 // Solta o personagem de tudo que o referencia: pontos de cobertura, outros personagens (oponente,
 // alvos, cabeça), objetos 0xd/5 que o seguem, o gerador do grupo e explosivos presos a ele.
 void Drone_Delete(obj_tag* obj) {
+    nf::solo_arena::bot_removed(obj);
     Drone_tag* d = drone_of(obj);
     if (d->body_glow != nullptr) {
         BodyGlow_Delete(d->body_glow);

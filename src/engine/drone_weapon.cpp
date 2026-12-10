@@ -58,6 +58,7 @@
 #include "engine/collide.h"
 #include "engine/door.h"
 #include "engine/drone.h"
+#include "engine/solo_arena.h"
 #include "engine/drone_stubs.h"
 #include "engine/gameflow.h"
 #include "engine/gamestate.h"
@@ -141,6 +142,10 @@ bool out_of_action(obj_tag* obj) {
 void DroneWeap_HandleFiring(DCVars_tag* dcv) {
     Drone_tag* d = dcv->drone;
     d->fire_ready = 0;
+    if (nf::solo_arena::is_bot(dcv->obj) && d->clip == 0) {
+        d->firing = 0;
+        d->burst_over = 1;
+    }
     if (d->firing == 0) {
         if (d->opponent == nullptr || bots_on()) return;
         aim_at_opponent(dcv->drone);
@@ -788,7 +793,7 @@ bool Drone_ModPlayerHitDamage(obj_tag* obj, HITDATA_tag* hit) {
     obj_tag* b = hit->obj;
     if (b == nullptr || (b->life & 1) != 0 || b->type != 5) return true;
     obj_tag* shooter = bullet_of(b)->from;
-    if (shooter == nullptr || shooter->type != 2) return true;
+    if (shooter == nullptr || shooter->type != 2 || nf::solo_arena::is_bot(shooter)) return true;
     Drone_tag* d = drone_of(shooter);
     if (d == nullptr || (shooter->life & 1) != 0) return true;
     const float damage = Drone_ModBulletDamage(d, obj, hit);

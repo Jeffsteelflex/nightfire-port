@@ -1011,13 +1011,24 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (f == nullptr) return;
     // Só do PC: as opções de vídeo em vigor (o renderizador) e a página de opções do menu.
     std::fprintf(f, "%s\n", video.c_str());
-    if (const auto* target = nf::solo_arena::opponent()) {
-        const auto* b = static_cast<const BLData*>(target->data);
+    if (nf::solo_arena::active()) {
+        const auto* target = nf::solo_arena::opponent();
         const auto& round = nf::solo_arena::round();
-        std::fprintf(f, "arena score %d finished %d opponent_health %.1f state %u respawn %.1f %.1f position %.3f %.3f %.3f\n",
-                     round.score, round.finished() ? 1 : 0, double(b->health), unsigned(target->state),
-                     double(round.respawn[0]), double(round.respawn[1]), double(target->pos.x), double(target->pos.y),
-                     double(target->pos.z));
+        std::fprintf(f, "arena score %d finished %d opponent_health %.1f state %u respawn %.1f %.1f opponent_score %d\n",
+                     round.score[0], round.finished() ? 1 : 0, double(nf::solo_arena::opponent_health()),
+                     target != nullptr ? unsigned(target->state) : 0u,
+                     double(round.respawn[0]), double(round.respawn[1]), round.score[1]);
+        if (target != nullptr) {
+            std::fprintf(f, "arena opponent_position %.3f %.3f %.3f\n",
+                         double(target->pos.x), double(target->pos.y), double(target->pos.z));
+        }
+        if (nf::solo_arena::is_bot(target)) {
+            const auto* bot = static_cast<const Drone_tag*>(target->data);
+            const auto* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(target->sphere_src));
+            std::fprintf(f, "arena bot ai_state %u weapon %d clip %u last_shot %u seen %u route_nodes %u route_distance %.2f\n",
+                         unsigned(bot->sm.state), anim != nullptr ? int(anim->weapon) : 0, unsigned(bot->clip),
+                         bot->last_shot, unsigned(bot->seen_ticks), unsigned(bot->route.count), double(bot->route.distance));
+        }
     }
     {
         char pc[768];
@@ -2999,7 +3010,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                     modern.draw_wheel(nf::ui::make_wheel_view(g_wheel, wkey, wglyph), frame);
                 }
             }
-            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::opponent() != nullptr) {
+            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::active()) {
                 const auto& match = nf::solo_arena::round();
                 const auto cv = nf::ui::make_canvas(renderer.width(), renderer.height());
                 const auto& tokens = modern.tokens();
@@ -3008,11 +3019,16 @@ int nf_app_main(int argc, wchar_t** argv) {
                 const bool complete = match.finished();
                 const float half_width = complete ? 245.0f : 122.0f;
                 const nf::ui::Rect panel{center - half_width, top, center + half_width, top + (complete ? 94.0f : 48.0f)};
-                const std::wstring score = nf::ui::widen(PcText_Get(PcText::ArenaScore)) + L" " +
-                                           std::to_wstring(match.score) + L" / " + std::to_wstring(nf::solo_arena::kScoreLimit);
+                const bool versus_bot = nf::solo_arena::has_armed_opponent();
+                const std::wstring score = nf::ui::widen(PcText_Get(versus_bot ? PcText::ArenaYou : PcText::ArenaScore)) +
+                                           L" " + std::to_wstring(match.score[0]) +
+                                           (versus_bot ? L"   Bond " + std::to_wstring(match.score[1])
+                                                       : L" / " + std::to_wstring(nf::solo_arena::kScoreLimit));
                 nf::ui::DrawList hud;
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
-                const auto title = complete ? nf::ui::widen(PcText_Get(PcText::ArenaRoundComplete)) : score;
+                const PcText result = !versus_bot ? PcText::ArenaRoundComplete :
+                                      match.score[0] >= nf::solo_arena::kScoreLimit ? PcText::ArenaYouWin : PcText::ArenaBondWins;
+                const auto title = complete ? nf::ui::widen(PcText_Get(result)) : score;
                 hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, title, tokens.type.prompt, tokens.color.text,
                          nf::ui::Align::Centre);
                 if (complete) {

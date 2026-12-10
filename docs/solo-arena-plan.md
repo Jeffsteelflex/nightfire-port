@@ -4,7 +4,7 @@
 
 One human plays a free-for-all match with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
 
-The Multiplayer menu opens a picker for the disc’s eight arenas. The current training round uses an unarmed stationary opponent on each map. Atlantis is the first map used to verify a complete round. Moving opponents, other modes, additional bots, split-screen, and online play are follow-up work.
+The Multiplayer menu opens a picker for the disc’s eight arenas. Atlantis has one moving, armed opponent. The other seven arenas offer stationary-opponent practice. Bot personalities, other modes, additional bots, split-screen, and online play are follow-up work.
 
 ## What the checkout already provides
 
@@ -43,6 +43,8 @@ The stationary opponent spawns on all eight arenas. In Atlantis, scripted play c
 **Exit criteria.** A scripted run loads the arena, fires a normal weapon, earns exactly one point for the kill, and observes the opponent respawn. A second run reaches three points, ends the match, and starts a fresh round.
 
 ## 2. Give the opponent basic bot behavior
+
+Atlantis uses the campaign character controller with the arena’s navigation graph and a P2K pistol. Both participants use the multiplayer damage rules and score on credited eliminations. Either side can win at three points. Scripted checks verified a ten-node route around cover, a Bond win with the starter pistol, and a player win using the debug launcher loadout. Restart reset a completed round and Quit returned to the main menu. The disc loaded 224 navigation nodes in Atlantis and zero in Ravine.
 
 1. Validate the arena's navigation data and collision with a simple route and a blocked route. Reuse the existing [navigation](../src/engine/ainetwork.h) and [combat helpers](../src/engine/drone_combat.cpp) where they fit. Choose the bot representation after verifying that it can receive damage, get kill credit, and follow a route.
 2. Start with one weapon and a small set of behaviors. The bot locates the human, moves along a valid route, aims, and fires when it has line of sight. Update the bot on simulation ticks and use the same scoring and respawn path as the stationary opponent.

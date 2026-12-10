@@ -622,13 +622,44 @@ bool MP_RegisterBulletHit(int16_t player, obj_tag* shooter, float health) {
     return true;
 }
 
+float Player_MultiplayerDamage(float damage, int16_t location) {
+    if (location != -1) damage = damage * Plr_DMod_Multi;
+    if (mp_flag(0x1c8) != 0) {
+        switch (int16_t(location - 5)) {
+            case 0:
+                damage = damage * Plr_DMod_Head;
+                break;
+            case 0xf:
+            case 0x10:
+            case 0x1b:
+            case 0x1e:
+                damage = damage * Plr_DMod_UpperLimb;
+                break;
+            case 0x2c:
+            case 0x2d:
+            case 0x2e:
+            case 0x2f:
+            case 0x30:
+            case 0x31:
+            case 0x32:
+            case 0x33:
+                damage = damage * Plr_DMod_LowerLimb;
+                break;
+            default:
+                break;
+        }
+    }
+    if (mp_flag(0x1bc) != 0) damage = damage * 3.0f;
+    return damage;
+}
+
 // [decomp] 0x001902c8 Player_HandlePain
 // O jogador é ferido (type: 0 tiro, 1-4 sem efeito no colete, 5-7 também, 6 queda, 7 dano contínuo;
 // location: o osso atingido, -1 nenhum). O dano é multiplicado pela dificuldade (ou, no multijogador,
 // pelos ajustes da partida), o colete absorve o que puder e o resto sai da vida (a não ser com a
 // trapaça de invencível); às vezes um gemido, a vibração do controle e o vermelho na tela.
 void Player_HandlePain(obj_tag* obj, BLData* b, float damage, uint16_t type, int16_t location) {
-    if (switch_channels[0x5f] != 0) return;
+    if (switch_channels[0x5f] != 0 || nf::solo_arena::finished()) return;
     if (b->health <= 0.0f) return;
     if (damage <= 0.0f) return;
     if (mp_flag(0x184) != 0 && GameFlow_GetState() != GF_WAIT_START) return;
@@ -647,33 +678,7 @@ void Player_HandlePain(obj_tag* obj, BLData* b, float damage, uint16_t type, int
             damage = damage * Plr_DMod_Normal;
         }
     } else {
-        if (location != -1) damage = damage * Plr_DMod_Multi;
-        if (mp_flag(0x1c8) != 0) {
-            switch (int16_t(location - 5)) {
-                case 0:
-                    damage = damage * Plr_DMod_Head;
-                    break;
-                case 0xf:
-                case 0x10:
-                case 0x1b:
-                case 0x1e:
-                    damage = damage * Plr_DMod_UpperLimb;
-                    break;
-                case 0x2c:
-                case 0x2d:
-                case 0x2e:
-                case 0x2f:
-                case 0x30:
-                case 0x31:
-                case 0x32:
-                case 0x33:
-                    damage = damage * Plr_DMod_LowerLimb;
-                    break;
-                default:
-                    break;
-            }
-        }
-        if (mp_flag(0x1bc) != 0) damage = damage * 3.0f;
+        damage = Player_MultiplayerDamage(damage, location);
     }
     float to_armour = 1.0f;
     switch (type) {
@@ -764,7 +769,10 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
         const char* format = Txt_BindLabel(killer == -2 || killer == -1 ? 0x2000037 : 0x2000038, 0);
         if (text != nullptr && format != nullptr) {
             const int32_t name = killer == -2 || killer == -1 ? me : by;
-            std::sprintf(text, format, reinterpret_cast<const char*>(MPSettings + name * 0x30));
+            const char* name_text = nf::solo_arena::has_armed_opponent() && killer == nf::solo_arena::kOpponent
+                                        ? "Bond"
+                                        : reinterpret_cast<const char*>(MPSettings + name * 0x30);
+            std::sprintf(text, format, name_text);
             Text_AddMsg(int8_t(me), 0, 1, text, 0, 0xb4);
         }
     }

@@ -8,6 +8,7 @@
 #include "engine/anim.h"
 #include "engine/build.h"
 #include "engine/collide.h"
+#include "engine/drone.h"
 #include "engine/game.h"
 #include "engine/gameflow.h"
 #include "engine/hud.h"
@@ -27,7 +28,7 @@ namespace nf::solo_arena {
 
 bool Round::eliminate(int victim, bool credited) {
     if (victim < kHuman || victim > kOpponent || finished() || respawn[victim] > 0.0f) return false;
-    if (victim == kOpponent && credited) ++score;
+    if (credited) ++score[1 - victim];
     if (finished()) {
         respawn.fill(0.0f);
     } else {
@@ -56,7 +57,38 @@ struct Spawn {
 Round match;
 std::array<Spawn, 2> spawns;
 bool started;
-bool credited_opponent;
+std::array<bool, 2> credited;
+obj_tag* arena_bot;
+
+constexpr uint32_t kAtlantis = 0x07000023;
+
+bool armed_arena() { return GameState.level_file == kAtlantis; }
+
+void spawn_bot() {
+    Spawn& spawn = spawns[kOpponent];
+    level_tag params{};
+    params.params[0] = 0x05000007;  // Bond
+    params.params[5] = 6;           // Attacker
+    params.params[9] = 2;           // P2K, a pistola inicial do jogador
+    arena_bot = Drone_Create(&spawn.pos, &spawn.rot, &params);
+    if (arena_bot == nullptr) {
+        match.respawn[kOpponent] = 60.0f;
+        return;
+    }
+    NDrone2_PostLoad_Init(arena_bot);
+    auto* drone = static_cast<Drone_tag*>(arena_bot->data);
+    drone->health = drone->max_health = 100.0f;
+}
+
+void record_death(int victim) {
+    const bool eliminated = match.eliminate(victim, credited[victim]);
+    credited[victim] = false;
+    if (eliminated && victim == kOpponent) {
+        char* message = Txt_GetStringFromHeap(0);
+        std::snprintf(message, kStringHeapSize, "%s", PcText_Get(PcText::ArenaBondDied));
+        Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+    }
+}
 
 // Escolhe pontos do mapa com chão e visão entre si. Prefere manter o primeiro ponto do jogador.
 bool choose_spawns() {
@@ -103,6 +135,15 @@ bool choose_spawns() {
 }
 
 void respawn(int index) {
+    if (index == kOpponent && armed_arena()) {
+        if (arena_bot != nullptr) {
+            obj_tag* old = arena_bot;
+            arena_bot = nullptr;
+            old->life |= 1;
+        }
+        spawn_bot();
+        return;
+    }
     obj_tag* obj = glb_players[index];
     if (obj == nullptr) return;
     BLData* player = bloke_of(obj);
@@ -124,19 +165,44 @@ void respawn(int index) {
 }  // namespace
 
 bool is_opponent(int index) { return ResetMap_IsSoloArena() && index == kOpponent; }
-const obj_tag* opponent() { return started && ResetMap_IsSoloArena() ? glb_players[kOpponent] : nullptr; }
+bool active() { return started && ResetMap_IsSoloArena(); }
+bool has_armed_opponent() { return active() && armed_arena(); }
+bool is_bot(const obj_tag* obj) { return obj != nullptr && active() && obj == arena_bot; }
+
+void bot_removed(const obj_tag* obj) {
+    if (!is_bot(obj)) return;
+    arena_bot = nullptr;
+    if (match.respawn[kOpponent] == 0.0f) record_death(kOpponent);
+}
+
+const obj_tag* opponent() {
+    if (!active()) return nullptr;
+    return armed_arena() ? arena_bot : glb_players[kOpponent];
+}
+
+float opponent_health() {
+    const obj_tag* obj = opponent();
+    if (obj == nullptr) return 0.0f;
+    return is_bot(obj) ? static_cast<const Drone_tag*>(obj->data)->health
+                       : static_cast<const BLData*>(obj->data)->health;
+}
+
 const Round& round() { return match; }
-bool finished() { return opponent() != nullptr && match.finished(); }
+bool finished() { return active() && match.finished(); }
 
 void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
-    if (victim != nullptr && victim == opponent() && attacker == glb_players[kHuman]) credited_opponent = true;
+    if (!active() || victim == nullptr || attacker == nullptr) return;
+    if (victim == opponent() && attacker == glb_players[kHuman]) credited[kOpponent] = true;
+    if (victim == glb_players[kHuman] && attacker == opponent()) credited[kHuman] = true;
 }
 }  // namespace nf::solo_arena
 
 void MP_Init() {
     using namespace nf::solo_arena;
     match = {};
-    started = credited_opponent = false;
+    started = false;
+    credited = {};
+    arena_bot = nullptr;
     if (!ResetMap_IsSoloArena()) pending_call("MP_Init");
 }
 
@@ -148,6 +214,13 @@ void MP_Start() {
     }
     if (!choose_spawns()) {
         Player_Start();
+        return;
+    }
+
+    if (armed_arena()) {
+        level_tag params{};
+        started = Player_Init(kHuman, &spawns[kHuman].pos, &spawns[kHuman].rot, &params) != nullptr;
+        if (started) match.respawn[kOpponent] = FRAME_RATE_MUL;
         return;
     }
 
@@ -168,6 +241,9 @@ void MP_Update() {
         return;
     }
     if (!started || GS_IsPaused(-1)) return;
+    if (arena_bot != nullptr && opponent_health() <= 0.0f && match.respawn[kOpponent] == 0.0f) {
+        record_death(kOpponent);
+    }
     const unsigned due = match.advance(FRAME_RATE_MUL);
     for (int i : {kHuman, kOpponent}) {
         if ((due & (1u << i)) != 0) respawn(i);
@@ -181,15 +257,6 @@ void MP_PlayerKilled(obj_tag* obj) {
         return;
     }
     if (!started) return;
-    if (obj == glb_players[kOpponent]) {
-        const bool eliminated = match.eliminate(kOpponent, credited_opponent);
-        credited_opponent = false;
-        if (eliminated) {
-            char* message = Txt_GetStringFromHeap(0);
-            std::snprintf(message, kStringHeapSize, "%s", PcText_Get(PcText::ArenaBondDied));
-            Text_AddMsg(kHuman, 0, 1, message, 0, 180);
-        }
-    } else if (obj == glb_players[kHuman]) {
-        match.eliminate(kHuman, false);
-    }
+    if (obj == glb_players[kOpponent]) record_death(kOpponent);
+    if (obj == glb_players[kHuman]) record_death(kHuman);
 }

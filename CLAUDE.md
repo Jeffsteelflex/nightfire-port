@@ -2449,9 +2449,9 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 
 Done:
 - Solo arena (`--solo-arena <hash>`): Multiplayer lists all eight arenas in both menu styles. Each uses an in-memory
-  card and starts one local player with the campaign’s basic pistol and an unarmed stationary opponent. Apple
-  Silicon smoke tests verified the opponent spawns on all eight maps and checked damage, scoring, opponent respawn,
-  victory at three points, and restart in Atlantis. All 1,015 unit tests passed.
+  card. Atlantis has one armed opponent driven by the campaign character controller. Both participants can score
+  and win at three points. The other arenas have a stationary opponent. Apple Silicon smoke testing confirmed an
+  Atlantis route with ten navigation nodes around cover. All 1,016 native unit tests passed.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

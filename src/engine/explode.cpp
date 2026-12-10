@@ -287,7 +287,10 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
                 impact.radius = radius;
                 impact.pos = *pos;
                 impact.source = from;
+                const bool arena_bot = nf::solo_arena::is_bot(o);
+                const bool was_alive = arena_bot && nf::solo_arena::opponent_health() > 0.0f;
                 Drone_ExplosiveHit(o, &impact);
+                if (was_alive && nf::solo_arena::opponent_health() <= 0.0f) nf::solo_arena::credit_lethal_hit(o, from);
                 break;
             }
             case 3: {
