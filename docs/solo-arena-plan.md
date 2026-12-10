@@ -22,11 +22,16 @@ Additional scenarios, human character selection beyond Bond, split-screen, and o
 
 `--solo-arena <map hash>` opens an arena directly for development. Arena sessions use an in-memory card to keep playtest progress out of campaign saves. Map, scenario, and character entries come from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment options. Its team HUD displays both teams' scenario scores above the individual kill and death counters.
 
+## Objective markers
+
+The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. The port filters the render-only placeholders at the same point. Flags and bases belong to Capture the Flag, dishes to Uplink, delivery terminals to Industrial Espionage, and the scoring zone to both King of the Hill modes.
+
+The disc's Demolition and Protection targets, Industrial Espionage disc locations, and GoldenEye components are candidates. The PS2 match-start logic chooses from the relevant candidates. Keep them out of the placeholder pass so the map does not display every potential location.
+
 ## Open playtest issues
 
 - **Falling death leaves the player on the death screen.** David fell off a cliff and stayed on the death screen. Verify that an environmental death respawns the player without awarding a point.
-- **Objective items appear during the walkthrough.** David saw a Capture the Flag flag, a CD, and a terminal he associated with Uplink. Confirm which modes own each placement. The free-for-all match should spawn its weapon and other relevant pickups and omit objective items for the other modes. Recheck those placements in the current Arena build.
-- **Collision on objective props.** David could walk through some of the objective props. Check which props should block movement when their modes are active. For free-for-all, verify that omitted props leave no invisible collision and that any retained solid fixtures still block movement. Full collision behavior for other modes can wait until those modes are implemented.
+- **Collision on active objective props.** The stray flags, discs, and terminals in Arena were render-only placeholders. When implementing each objective mode, verify which active props act as touch triggers and which should block movement.
 
 ## Implementation milestones
 

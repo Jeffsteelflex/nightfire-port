@@ -9,7 +9,7 @@
 namespace nf::ui {
 namespace {
 
-constexpr uint32_t kArena = 1;
+using solo_arena::kArenaScenario;
 constexpr int kVisibleRows = 8;
 constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
@@ -60,7 +60,7 @@ void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std
     page_ = Page::Players;
     focus_ = first_ = bot_slot_ = 0;
     nav_.reset();
-    if (scenarios_.empty()) scenarios_.push_back({kArena, L"Arena", {}});
+    if (scenarios_.empty()) scenarios_.push_back({kArenaScenario, L"Arena", {}});
     if (characters_.empty()) characters_.push_back({0, L"Bond", {}, 0, solo_arena::kBondSkin});
     open_ = !maps_.empty();
 }
@@ -90,7 +90,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Map:
             return choices(maps_, Map, 0);
         case Page::Scenario:
-            return choices(scenarios_, Scenario, kArena);
+            return choices(scenarios_, Scenario, kArenaScenario);
         case Page::Character:
             return choices(characters_, Character, 0);
         case Page::BotCharacter:
@@ -186,11 +186,14 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         case Next: go(page_ == Page::Players ? Page::Map : Page::Options); break;
         case Map: {
             setup_.level = row.id;
-            const auto entry = std::find_if(scenarios_.begin(), scenarios_.end(), [](const Entry& e) { return e.id == kArena; });
+            const auto entry = std::find_if(scenarios_.begin(), scenarios_.end(), [](const Entry& e) { return e.id == kArenaScenario; });
             go(Page::Scenario, entry != scenarios_.end() ? int(entry - scenarios_.begin()) : 0);
             break;
         }
-        case Scenario: go(Page::Character); break;
+        case Scenario:
+            setup_.rules.scenario = row.id;
+            go(Page::Character);
+            break;
         case Character: go(Page::Handicap); break;
         case Bots: go(Page::Bots); break;
         case BotSlot:

@@ -50,6 +50,24 @@ bool multiplayer() {
     return mp != 0;
 }
 
+// MP_RegisterMPObject (0x00185990) filtra os marcadores pelo cenário.
+// Os pontos candidatos são guardados para o sorteio em MP_Start.
+bool show_objective_placeholder(uint32_t marker, uint32_t scenario) {
+    switch (marker) {
+        case 0:  // bandeira
+        case 1:  // base da bandeira
+            return scenario == 0x20000004;
+        case 2:  // antena Uplink
+            return scenario == 0x60000008;
+        case 4:  // terminal de espionagem
+            return scenario == 0x20000100;
+        case 9:  // zona King of the Hill
+            return scenario == 0x40000800 || scenario == 0x60001000;
+        default:
+            return false;
+    }
+}
+
 }  // namespace
 
 // [decomp] 0x0018dbf8 DynamicObject_Create
@@ -172,7 +190,10 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             }
             break;
         case 0x26:
-            if (main_map && multiplayer()) pending("MP_RegisterMPObject");
+            if (main_map && multiplayer() && ResetMap_IsSoloArena() &&
+                show_objective_placeholder(level->params[0], nf::solo_arena::rules().scenario)) {
+                pending("MP_RegisterMPObject");
+            }
             break;
         case 0x27: if (main_map) GT_Create(&pos, &rot, nullptr, level, glist, nullptr); break;
         case 0x28: if (main_map) Sensor_Create(&pos, &rot, level, glist); break;

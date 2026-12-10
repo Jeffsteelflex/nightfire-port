@@ -13,6 +13,7 @@ constexpr int kFirstBot = 1;
 constexpr int kMaxBots = 4;
 constexpr int kAgentCount = kMaxBots + 1;
 constexpr int kNoAgent = -1;
+constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kBondSkin = 0x05000089;
 constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
@@ -29,6 +30,7 @@ struct BotSettings {
 };
 
 struct Rules {
+    uint32_t scenario = kArenaScenario;
     int score_limit = kScoreLimit;
     int player_health = 100;
     std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {}, {}, {}}};
