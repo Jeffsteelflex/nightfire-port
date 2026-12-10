@@ -479,7 +479,10 @@ void Player_InitWeapon(BLData* b, obj_tag* obj, level_tag*) {
     if (mp_flag(0x180) != 0) {
         if (ResetMap_IsSoloArena()) {
             Player_InitAmmoWeapons(obj);
-            anim->next_weapon = kWeaponNone;
+            // A pistola básica da campanha e munição para recarregar na arena.
+            const int16_t pistol = int16_t(kUpgraded[kUpHandguns]);
+            if (Player_EquipWeapon(b, pistol, 0x30) != 0) anim->next_weapon = int8_t(pistol);
+            else anim->next_weapon = kWeaponNone;
         } else {
             MP_EquipPlayer(obj);
         }

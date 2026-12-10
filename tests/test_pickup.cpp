@@ -126,7 +126,7 @@ struct PickupWorld {
     obj_tag* player = nullptr;
     BLData* b = nullptr;
     level_tag level{};
-    PickupWorld() {
+    explicit PickupWorld(uint32_t arena = 0) {
         psiMemHeapSize = 2u << 20;
         PtrHeap = nullptr;
         Mem_Init();
@@ -166,6 +166,11 @@ struct PickupWorld {
         std::memset(MPSettings, 0, sizeof(MPSettings));
         const uint32_t one_player = 1;
         std::memcpy(MPSettings + 0x1ac, &one_player, 4);
+        ResetMap_SetSoloArena(arena);
+        if (arena != 0) {
+            GameState.level_file = arena;
+            std::memcpy(MPSettings + 0x180, &one_player, 4);
+        }
         std::memset(&g_psi_keyboard_mouse, 0, sizeof(g_psi_keyboard_mouse));
         Input_Init();
         GS_SetRefreshRate(60, 60);
@@ -183,13 +188,15 @@ struct PickupWorld {
         player = Player_Init(0, &pos, &rot, &level);
         b = player != nullptr ? bloke_of(player) : nullptr;
         if (b != nullptr) {
-            Player_InitAmmoWeapons(player);
+            if (arena == 0) Player_InitAmmoWeapons(player);
             WldGravity = {0.0f, -9.8f, 0.0f, 0.0f};
         }
         pending_reset();
         g_sound_stats = SoundStats{};
     }
     // Põe o jogador com o quadril em (x, 1.1, z), como de pé no piso.
+    ~PickupWorld() { ResetMap_SetSoloArena(0); }
+
     void stand(float x, float z) {
         player->pos = {x, 1.1f, z, 1.0f};
         Control_BuildWorldSph(player);
@@ -338,6 +345,22 @@ TEST(pickup_simple_filters_weapons) {
     // Sem modelo de item (weapon_data +0x80 não registrado): nada.
     set_u32(0x33, 0x80, 0x2000501);
     CHECK(Pickup_CreateSimple(&m, 0x33, 3, 0) == nullptr);
+}
+
+TEST(pickup_solo_arena_starts_with_a_pistol_and_can_select_a_pickup) {
+    PickupWorld world(0x07000023);
+    auto* anim = anim_of(world.player);
+    CHECK(anim->next_weapon == 2);
+    CHECK(world.b->weapons[2].have == 1 && Player_AmmoInGun(world.b, 2) == 7);
+    CHECK(world.b->ammo[3] == 41);
+    // Simula o fim da animação da pistola para testar a troca pelo mesmo ciclo do jogo.
+    anim->weapon = anim->next_weapon;
+    world.stand(0.0f, 0.0f);
+    obj_tag* picked = world.place(kPickupWeapon, 0x33, 10, 0.5f, 0.5f);
+    Pickup_Update(picked);
+    CHECK(!alive(picked) && world.b->weapons[0x33].have == 1);
+    Player_WeaponChange(world.player, 1, 0);
+    CHECK(anim->next_weapon == 0x33);
 }
 
 TEST(pickup_player_takes_weapon_then_ammo) {

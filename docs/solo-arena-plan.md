@@ -15,17 +15,16 @@ The Multiplayer menu opens a picker for exploring the disc’s eight arenas. The
 
 ## 0. Explore the arena alone
 
-On the main menu, select **Multiplayer** and choose an arena. The picker uses the map names and order from the disc and appears in both menu styles. Each exploration session starts one unarmed human at an arena spawn marker. From the pause menu, restart the current map or quit to the main menu to choose a different one.
+On the main menu, select **Multiplayer** and choose an arena. The picker uses the map names and order from the disc and appears in both menu styles. Each exploration session starts one human with the campaign’s basic pistol and spare ammunition. Use the campaign controls to fire, aim, reload, and cycle between collected weapons. From the pause menu, restart the current map or quit to the main menu to choose a different one.
 
 `--solo-arena <map hash>` is the direct development entry point. Arena exploration uses an in-memory card to keep playtest progress out of the campaign saves.
 
 ## Arena walkthrough playtest
 
-David confirmed that he could spawn and explore `07000023` in the Apple Silicon build. The walkthrough intentionally starts unarmed, and opponents are part of the later match milestones.
+David confirmed that he could spawn and explore `07000023` in the Apple Silicon build. The first walkthrough started unarmed, which left weapon pickups stuck in inventory. The starter pistol now puts the normal weapon controls in reach. Scripted checks verified firing on all eight maps, plus picking up and firing a second weapon, switching, aiming, and reloading in Atlantis.
 
 ### Open issues
 
-- **Weapon pickups, switching, and firing.** David could collect weapon pickups by walking over them but could not equip, switch to, or fire the weapons. For the first match, give the player one usable weapon and verify that it fires a normal projectile. Then check the full pickup path with two weapons, including selecting the collected weapon and firing it.
 - **Objective items appear during the walkthrough.** David saw a Capture the Flag flag, a CD, and a terminal he associated with Uplink. Confirm which modes own each placement. The free-for-all match should spawn its weapon and other relevant pickups and omit objective items for the other modes. Check the filtering before calling free-for-all playable. The stationary-opponent test can proceed while this is open.
 - **Collision on objective props.** David could walk through some of the objective props. Check which props should block movement when their modes are active. For free-for-all, verify that omitted props leave no invisible collision and that any retained solid fixtures still block movement. Full collision behavior for other modes can wait until those modes are implemented.
 
