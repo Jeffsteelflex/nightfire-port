@@ -58,10 +58,10 @@ void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std
     history_.clear();
     setup_ = {};
     page_ = Page::Players;
-    focus_ = first_ = 0;
+    focus_ = first_ = bot_slot_ = 0;
     nav_.reset();
     if (scenarios_.empty()) scenarios_.push_back({kArena, L"Arena", {}});
-    if (characters_.empty()) characters_.push_back({0, L"Bond", {}});
+    if (characters_.empty()) characters_.push_back({0, L"Bond", {}, 0, solo_arena::kBondSkin});
     open_ = !maps_.empty();
 }
 
@@ -73,7 +73,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
     const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
-            const bool enabled = action == Map || entry.id == allowed;
+            const bool enabled = action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
             list.push_back({entry.title, enabled ? action : Locked, enabled ? L"" : later,
                             entry.description, entry.image, entry.id});
         }
@@ -92,32 +92,44 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Scenario:
             return choices(scenarios_, Scenario, kArena);
         case Page::Character:
-        case Page::BotCharacter:
             return choices(characters_, Character, 0);
+        case Page::BotCharacter:
+            return choices(characters_, BotCharacter, 0);
         case Page::Handicap: {
             const int bonus = rules.player_health - 100;
             const std::wstring value = (bonus > 0 ? L"+" : L"") + std::to_wstring(bonus);
             return {{text(PcText::ArenaHandicap), PlayerHealth, value, text(PcText::ArenaHandicapHelp)},
                     {text(PcText::ArenaContinue), Next}};
         }
-        case Page::Options:
-            return {{text(ravine || !rules.bot ? PcText::ArenaExplore : PcText::ArenaStart), Start},
-                    {text(PcText::ArenaBots), ravine ? Locked : Bots, ravine ? L"" : (rules.bot ? L"1 / 4" : L"0 / 4"),
+        case Page::Options: {
+            const int count = rules.bot_count();
+            const auto bot_count = std::to_wstring(count) + L" / " + std::to_wstring(solo_arena::kMaxBots);
+            return {{text(ravine || count == 0 ? PcText::ArenaExplore : PcText::ArenaStart), Start},
+                    {text(PcText::ArenaBots), ravine ? Locked : Bots, ravine ? L"" : bot_count,
                      ravine ? text(PcText::ArenaNoBots) : L""},
                     {text(PcText::ArenaRules), ravine ? Locked : Rules,
                      ravine ? L"" : text(PcText::ArenaScoreLimit) + L"  " + std::to_wstring(rules.score_limit)},
                     {text(PcText::ArenaPlayerMods), PlayerMods},
                     {text(PcText::ArenaEnvironment), Environment}};
-        case Page::Bots:
-            return {{L"Bot 1", BotCharacter, rules.bot ? characters_.front().title : toggle(false),
-                     {}, characters_.front().image},
-                    {L"Bot 2", Locked, later}, {L"Bot 3", Locked, later}, {L"Bot 4", Locked, later}};
-        case Page::BotSettings:
-            return {{text(PcText::ArenaPlaying), BotEnabled, toggle(rules.bot)},
-                    {text(PcText::ArenaHealth), BotHealth, std::to_wstring(rules.bot_health)},
+        }
+        case Page::Bots: {
+            std::vector<Row> list;
+            for (uint32_t i = 0; i < rules.bots.size(); ++i) {
+                const auto& bot = rules.bots[i];
+                const Entry& character = bot_character(bot);
+                list.push_back({L"Bot " + std::to_wstring(i + 1), BotSlot, bot.enabled ? character.title : toggle(false),
+                                {}, character.image, i});
+            }
+            return list;
+        }
+        case Page::BotSettings: {
+            const auto& bot = rules.bots[bot_slot_];
+            return {{text(PcText::ArenaPlaying), BotEnabled, toggle(bot.enabled)},
+                    {text(PcText::ArenaHealth), BotHealth, std::to_wstring(bot.health)},
                     {text(PcText::ArenaMoveSpeed), Locked, later}, {text(PcText::ArenaPersonality), Locked, later},
                     {text(PcText::ArenaAggression), Locked, later}, {text(PcText::ArenaAccuracy), Locked, later},
                     {text(PcText::ArenaReaction), Locked, later}, {text(PcText::ArenaRecovery), Locked, later}};
+        }
         case Page::Rules:
             return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(PcText::ArenaFinishRule)},
                     {text(PcText::ArenaDuration), Locked, later}, {text(PcText::ArenaLives), Locked, later}};
@@ -178,9 +190,23 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
             break;
         }
         case Scenario: go(Page::Character); break;
-        case Character: go(page_ == Page::Character ? Page::Handicap : Page::BotSettings); break;
+        case Character: go(Page::Handicap); break;
         case Bots: go(Page::Bots); break;
-        case BotCharacter: go(Page::BotCharacter); break;
+        case BotSlot:
+            bot_slot_ = int(row.id);
+            go(Page::BotCharacter, int(&bot_character(setup_.rules.bots[bot_slot_]) - characters_.data()));
+            break;
+        case BotCharacter: {
+            const auto character = std::find_if(characters_.begin(), characters_.end(),
+                                                [&](const Entry& entry) { return entry.id == row.id; });
+            if (character != characters_.end()) {
+                auto& bot = setup_.rules.bots[bot_slot_];
+                bot.skin = character->skin;
+                bot.name_label = character->name_label;
+                go(Page::BotSettings);
+            }
+            break;
+        }
         case Rules: go(Page::Rules); break;
         case PlayerMods: go(Page::PlayerMods); break;
         case Environment: go(Page::Environment); break;
@@ -196,9 +222,13 @@ void ArenaSetup::adjust(Action action, int direction) {
     auto& rules = setup_.rules;
     switch (action) {
         case Action::PlayerHealth: rules.player_health = next_value(kHealth, rules.player_health, direction); break;
-        case Action::BotHealth: rules.bot_health = next_value(kHealth, rules.bot_health, direction); break;
+        case Action::BotHealth: {
+            auto& bot = rules.bots[bot_slot_];
+            bot.health = next_value(kHealth, bot.health, direction);
+            break;
+        }
         case Action::ScoreLimit: rules.score_limit = next_value(kScores, rules.score_limit, direction); break;
-        case Action::BotEnabled: rules.bot = !rules.bot; break;
+        case Action::BotEnabled: rules.bots[bot_slot_].enabled = !rules.bots[bot_slot_].enabled; break;
         case Action::Professional: rules.professional = !rules.professional; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
         case Action::WeaponSet: {
@@ -260,6 +290,12 @@ solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& 
     if (nav_.fire(Nav::Left)) adjust(list[focus_].action, -1);
     if (nav_.fire(Nav::Right)) adjust(list[focus_].action, 1);
     return nav_.fire(Nav::Select) ? choose(list[focus_]) : solo_arena::Launch{};
+}
+
+const ArenaSetup::Entry& ArenaSetup::bot_character(const solo_arena::BotSettings& settings) const {
+    const auto entry = std::find_if(characters_.begin(), characters_.end(),
+                                    [&](const Entry& character) { return character.skin == settings.skin; });
+    return entry != characters_.end() ? *entry : characters_.front();
 }
 
 const ArenaSetup::Entry* ArenaSetup::selected_map() const {
@@ -348,9 +384,9 @@ std::string ArenaSetup::describe() const {
     static const char* const pages[] = {"players", "map", "scenario", "character", "handicap", "options", "bots",
                                       "bot_character", "bot_settings", "rules", "player_mods", "environment"};
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
-           " score_limit " + std::to_string(setup_.rules.score_limit) + " bot " + std::to_string(setup_.rules.bot) +
+           " score_limit " + std::to_string(setup_.rules.score_limit) + " bots " + std::to_string(setup_.rules.bot_count()) +
            " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
-           std::to_string(setup_.rules.bot_health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
+           std::to_string(setup_.rules.bots[bot_slot_].health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
            " spawn_mode " + std::to_string(int(setup_.rules.spawn_mode));
 }
 

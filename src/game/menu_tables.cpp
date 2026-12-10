@@ -184,6 +184,12 @@ bool init_menu_tables(const Elf& elf, std::string* error, std::vector<std::strin
         }
         scenarios = import_arena_choices(elf, image, "mp_scenario", 13);
         characters = import_arena_choices(elf, image, "mp_characters", 29);
+        // MP_skins: 29 registros de 0x10 bytes, indexados pelo valor de mp_characters.
+        if (const auto skins = elf.find("MP_skins"); skins && skins->size == 29 * 0x10) {
+            for (auto& character : characters) {
+                if (character.value < 29) character.skin = image.read32(skins->value + character.value * 0x10);
+            }
+        }
         Strings strings(image);
         import_credits(elf, strings, log);
         NisListCount = import_list(elf, strings, "C_NIS_Handler__FUcP9M_CONTROLUiUiii", NisListSource, kNisListMax);

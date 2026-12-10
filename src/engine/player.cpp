@@ -769,8 +769,8 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
         const char* format = Txt_BindLabel(killer == -2 || killer == -1 ? 0x2000037 : 0x2000038, 0);
         if (text != nullptr && format != nullptr) {
             const int32_t name = killer == -2 || killer == -1 ? me : by;
-            const char* name_text = nf::solo_arena::active() && killer == nf::solo_arena::kOpponent
-                                        ? "Bond"
+            const char* name_text = ResetMap_IsSoloArena()
+                                        ? nf::solo_arena::agent_name(name)
                                         : reinterpret_cast<const char*>(MPSettings + name * 0x30);
             std::sprintf(text, format, name_text);
             Text_AddMsg(int8_t(me), 0, 1, text, 0, 0xb4);

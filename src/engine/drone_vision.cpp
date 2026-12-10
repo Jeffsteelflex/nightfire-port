@@ -29,6 +29,7 @@
 //   portado.
 
 #include <cmath>
+#include <limits>
 #include <cstring>
 
 #include "engine/anim.h"
@@ -47,6 +48,7 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 
@@ -1244,6 +1246,20 @@ uint32_t find_opponent_bots(Drone_tag* drone) {
 // multijogador, o ramo dos bots.
 uint32_t NDrone2_FindOpponent(Drone_tag* drone) {
     if (bots_on()) return find_opponent_bots(drone);
+    if (nf::solo_arena::is_bot(drone->obj)) {
+        obj_tag* nearest = nullptr;
+        float distance = std::numeric_limits<float>::infinity();
+        for (int slot = 0; slot < nf::solo_arena::kAgentCount; ++slot) {
+            obj_tag* other = nf::solo_arena::live_agent(slot);
+            if (other == nullptr || other == drone->obj) continue;
+            const float candidate = Vec_SqDist3D(&other->pos, &drone->obj->pos);
+            if (candidate >= distance) continue;
+            nearest = other;
+            distance = candidate;
+        }
+        NDrone2_SetOpponent(drone, nearest);
+        return 0;
+    }
     NPCGLOBALS_tag* n = &NPCGlobals;
     const uint16_t checks = n->vision_checks;
     if (drone->side != 2) {

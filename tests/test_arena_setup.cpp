@@ -16,7 +16,7 @@ struct SetupInput {
         input.keys = keys;
         setup.open({{0x07000024, L"Skyrail", {}}, {nf::solo_arena::kRavine, L"Ravine", {}}},
                    {{0, L"Quick Game", {}}, {1, L"Arena", {}}, {0x20000002, L"Team Arena", {}}},
-                   {{0, L"Bond", {}}, {1, L"Alura", {}}},
+                   {{0, L"Bond", {}, 0, nf::solo_arena::kBondSkin}, {1, L"Drake", {}, 0, 0x50000a5, 0x21b}},
                    {{0, L"Normal", {}}, {1, L"Pistols", {}}, {2, L"Random", {}}},
                    {{{0, L"Near", {}}, {1, L"Far", {}}, {2, L"Random", {}}}});
     }
@@ -96,7 +96,7 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     ui.press(nf::key::Escape);
     for (int row = 0; row < 4; ++row) ui.press(nf::key::Up);
     const auto launch = ui.press(nf::key::Return);
-    CHECK(launch.level == 0x07000024 && launch.rules.bot && launch.rules.bot_health == 75);
+    CHECK(launch.level == 0x07000024 && launch.rules.bots[0].enabled && launch.rules.bots[0].health == 75);
     CHECK(launch.rules.score_limit == 5 && launch.rules.player_health == 125);
     CHECK(launch.rules.weapon_set == 1 && launch.rules.spawn_mode == nf::solo_arena::SpawnMode::Far);
     CHECK(!ui.setup.active());
@@ -121,4 +121,25 @@ TEST(arena_setup_ravine_and_back_keep_the_expected_flow) {
     CHECK(ui.press(nf::key::Return).level == 0 && ui.setup.page() == Page::Options);
     ui.press(nf::key::Up);
     CHECK(ui.press(nf::key::Return).level == nf::solo_arena::kRavine);
+}
+
+TEST(arena_setup_enables_an_independent_bot_slot_and_character) {
+    SetupInput ui;
+    for (int page = 0; page < 4; ++page) ui.press(nf::key::Return);
+    ui.press(nf::key::Down);
+    ui.press(nf::key::Return);
+    ui.press(nf::key::Down);
+    ui.press(nf::key::Return);
+    for (int row = 0; row < 3; ++row) ui.press(nf::key::Down);
+    ui.press(nf::key::Return);
+    ui.press(nf::key::Down);
+    ui.press(nf::key::Return);
+    ui.press(nf::key::Right);
+    for (int page = 0; page < 3; ++page) ui.press(nf::key::Escape);
+    ui.press(nf::key::Up);
+    const auto launch = ui.press(nf::key::Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.bot_count() == 2);
+    CHECK(launch.rules.bots[0].skin == nf::solo_arena::kBondSkin);
+    CHECK(launch.rules.bots[3].enabled && launch.rules.bots[3].skin == 0x50000a5);
+    CHECK(launch.rules.bots[3].name_label == 0x21b);
 }

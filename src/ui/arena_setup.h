@@ -16,6 +16,8 @@ public:
         std::wstring title;
         std::wstring description;
         uint32_t image = 0;
+        uint32_t skin = 0;
+        uint32_t name_label = 0;
     };
 
     enum class Page { Players, Map, Scenario, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
@@ -34,7 +36,7 @@ public:
     std::string describe() const;
 
 private:
-    enum class Action { Locked, Next, Map, Scenario, Character, Bots, BotCharacter, Rules, PlayerMods,
+    enum class Action { Locked, Next, Map, Scenario, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
                         Environment, Start, PlayerHealth, BotEnabled, BotHealth, ScoreLimit, Professional,
                         LocationDamage, WeaponSet, Respawn };
     struct Row {
@@ -61,6 +63,7 @@ private:
     static bool adjustable(Action action);
     void adjust(Action action, int direction);
     const Entry* selected_map() const;
+    const Entry& bot_character(const solo_arena::BotSettings& settings) const;
 
     std::vector<Entry> maps_, scenarios_, characters_, weapon_sets_;
     RespawnChoices respawn_choices_{};
@@ -69,6 +72,7 @@ private:
     Page page_ = Page::Players;
     int focus_ = 0;
     int first_ = 0;
+    int bot_slot_ = 0;
     bool open_ = false;
     solo_arena::Launch setup_{};
 };

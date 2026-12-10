@@ -1013,32 +1013,30 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     std::fprintf(f, "%s\n", video.c_str());
     if (ResetMap_IsSoloArena()) {
         const auto& rules = nf::solo_arena::rules();
-        std::fprintf(f, "arena rules score_limit %d player_health %d bot_health %d bot %d professional %d location_damage %d weapon_set %d\n",
-                     rules.score_limit, rules.player_health, rules.bot_health, rules.bot, rules.professional,
+        using namespace nf::solo_arena;
+        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d\n",
+                     rules.score_limit, rules.player_health, rules.bot_count(), rules.professional,
                      rules.location_damage, rules.weapon_set);
-        const auto& points = nf::solo_arena::round().spawn_index;
-        std::fprintf(f, "arena spawn mode %d points %d player %d opponent %d\n",
-                     int(rules.spawn_mode), nf::solo_arena::spawn_point_count(), points[0], points[1]);
-        const auto& round = nf::solo_arena::round();
-        std::fprintf(f, "arena player kills %d deaths %d\n", round.score[0], round.deaths[0]);
-    }
-    if (nf::solo_arena::active()) {
-        const auto* target = nf::solo_arena::opponent();
-        const auto& round = nf::solo_arena::round();
-        std::fprintf(f, "arena score %d finished %d opponent_health %.1f state %u respawn %.1f %.1f opponent_score %d\n",
-                     round.score[0], round.finished() ? 1 : 0, double(nf::solo_arena::opponent_health()),
-                     target != nullptr ? unsigned(target->state) : 0u,
-                     double(round.respawn[0]), double(round.respawn[1]), round.score[1]);
-        if (target != nullptr) {
-            std::fprintf(f, "arena opponent_position %.3f %.3f %.3f\n",
-                         double(target->pos.x), double(target->pos.y), double(target->pos.z));
-        }
-        if (nf::solo_arena::is_bot(target)) {
-            const auto* bot = static_cast<const Drone_tag*>(target->data);
-            const auto* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(target->sphere_src));
-            std::fprintf(f, "arena bot ai_state %u weapon %d clip %u last_shot %u seen %u route_nodes %u route_distance %.2f\n",
-                         unsigned(bot->sm.state), anim != nullptr ? int(anim->weapon) : 0, unsigned(bot->clip),
-                         bot->last_shot, unsigned(bot->seen_ticks), unsigned(bot->route.count), double(bot->route.distance));
+        const auto& match = round();
+        std::fprintf(f, "arena spawn mode %d points %d player %d\n",
+                     int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
+        std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
+                     match.score[kHuman], match.deaths[kHuman], match.winner());
+        for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+            const auto& settings = rules.bots[slot - kFirstBot];
+            if (!settings.enabled || !active()) continue;
+            const obj_tag* obj = live_agent(slot);
+            std::fprintf(f, "arena bot %d skin %08x at %d kills %d deaths %d respawn %.1f",
+                         slot, settings.skin, match.spawn_index[slot], match.score[slot], match.deaths[slot],
+                         double(match.respawn[slot]));
+            if (obj != nullptr) {
+                const auto* bot = static_cast<const Drone_tag*>(obj->data);
+                const auto* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(obj->sphere_src));
+                std::fprintf(f, " live %08x health %.1f target %d pos %.3f %.3f %.3f weapon %d last_shot %u",
+                             bot->skin, double(bot->health), agent_slot(bot->opponent), double(obj->pos.x),
+                             double(obj->pos.y), double(obj->pos.z), anim != nullptr ? int(anim->weapon) : 0, bot->last_shot);
+            }
+            std::fprintf(f, "\n");
         }
     }
     {
@@ -3044,9 +3042,14 @@ int nf_app_main(int argc, wchar_t** argv) {
                 const nf::ui::Rect panel{center - 245.0f, top, center + 245.0f, top + 94.0f};
                 nf::ui::DrawList hud;
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
-                const PcText result = match.score[nf::solo_arena::kHuman] >= match.score_limit
-                                          ? PcText::ArenaYouWin : PcText::ArenaBondWins;
-                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, nf::ui::widen(PcText_Get(result)),
+                const int winner = match.winner();
+                char result[kStringHeapSize];
+                if (winner == nf::solo_arena::kHuman) {
+                    std::snprintf(result, sizeof(result), "%s", PcText_Get(PcText::ArenaYouWin));
+                } else {
+                    std::snprintf(result, sizeof(result), PcText_Get(PcText::ArenaAgentWins), nf::solo_arena::agent_name(winner));
+                }
+                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, nf::ui::widen(result),
                          tokens.type.prompt, tokens.color.text, nf::ui::Align::Centre);
                 hud.text({panel.x0, top + 49.0f, panel.x1, panel.y1},
                          nf::ui::widen(PcText_Get(PcText::ArenaRoundExit)), tokens.type.prompt, tokens.color.text_2,

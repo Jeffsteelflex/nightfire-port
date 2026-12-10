@@ -304,7 +304,9 @@ void NDrone2_DealWithObjHit(obj_tag* obj, Drone_tag* d, HITDATA_tag* hit) {
         // Quem pode ferir: o jogador e as torres (0x36) sempre; outro personagem só de outro lado
         // (inimigos de um lado, aliados e civis do outro); com bots, quem não é do mesmo time.
         bool hurt = false;
-        if (bots_on()) {
+        if (nf::solo_arena::is_bot(d->obj) && nf::solo_arena::is_bot(shooter)) {
+            hurt = shooter != d->obj;
+        } else if (bots_on()) {
             if (static_cast<uint8_t>(shooter->type - 2) < 2) {
                 if (mp_word(0x198) != 0 || !MP_areObjectsOnSameTeam(shooter, d->obj)) hurt = true;
             } else {

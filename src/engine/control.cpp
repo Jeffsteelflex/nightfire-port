@@ -399,7 +399,8 @@ void Control_InheritVelocity(obj_tag* obj, obj_tag* from, float) {
 // Índice do jogador (0-3) de um objeto jogador ou personagem (bots no multijogador), ou -1.
 int32_t Control_Plr2Ind(obj_tag* obj) {
     if (obj == nullptr) return -1;
-    if (nf::solo_arena::is_bot(obj)) return nf::solo_arena::kOpponent;
+    const int arena_slot = nf::solo_arena::agent_slot(obj);
+    if (arena_slot >= nf::solo_arena::kFirstBot) return arena_slot;
     const uint8_t* data = static_cast<const uint8_t*>(obj->data);
     int32_t index;
     switch (obj->type) {

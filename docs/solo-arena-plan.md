@@ -4,7 +4,7 @@
 
 One human plays a free-for-all match with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
 
-The Multiplayer menu opens a picker for the disc’s eight arenas. Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen start a round against one moving, armed opponent. Ravine opens for solo exploration. Bot personalities, other modes, additional bots, split-screen, and online play are follow-up work.
+The Multiplayer menu opens a picker for the disc’s eight arenas. Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four armed bots. Ravine opens for solo exploration. Bot personalities, other modes, split-screen, and online play are follow-up work.
 
 ## What the checkout already provides
 
@@ -56,13 +56,13 @@ The armed opponent uses the campaign character controller with each supported ar
 
 The modern setup flow visits local player count, map, scenario, character, health handicap, and match options. Map, scenario, and character entries are loaded from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable also has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment modifiers.
 
-The playable path supports one local player as Bond in Arena. It can launch with one bot or open the map for exploration. The menu applies the player’s health handicap, bot health, score limit, professional mode, location damage, and weapon set. Ravine opens for exploration. Additional seats, scenarios, characters, bot slots, and modifiers appear as unavailable while their gameplay is pending.
+The playable path supports one local player as Bond in Arena. It can launch with up to four bots or open the map for exploration. Each bot can use any of the 29 characters in the disc's multiplayer roster and has an independent health setting. The menu applies the player’s health handicap, bot health, score limit, professional mode, location damage, and weapon set. Ravine opens for exploration. Additional human seats, scenarios, and bot behavior settings appear as unavailable while their gameplay is pending.
 
 Under **Player modifiers**, **Weapon set** uses the disc's 11 presets for the player's starting weapon and the map's weapon slots. Random draws five distinct weapons when the round starts or restarts. Respawning uses the same set for the rest of the round.
 
-Under **Environment modifiers**, **Respawn** defaults to **Random**. **Near** and **Far** choose the nearest or farthest available point from the other agent. With no live opponent, the game chooses a random point. Both agents use the map's own spawn positions and facing directions when they enter or respawn.
+Under **Environment modifiers**, **Respawn** defaults to **Random**. **Near** and **Far** choose the available point with the shortest or longest distance to its nearest living opponent. With no live opponent, the game chooses a random point. Both agents use the map's own spawn positions and facing directions when they enter or respawn.
 
-The Arena radar shows a grey dot for each living opponent. The HUD rotates and scales the dots with the player's view and puts contacts beyond 50 metres at the edge. The player's radar preference also controls the contacts. The Arena score panel uses the console's two counters for credited kills and deaths. An environmental death increments the death counter without awarding a kill.
+The Arena radar shows a grey dot for each living opponent. The HUD rotates and scales the dots with the player's view and puts contacts beyond 50 metres at the edge. The player's radar preference also controls the contacts. The Arena score panel uses the console's two counters for credited kills and deaths. An environmental death increments the death counter without awarding a kill. The executable has a separate team-score path that shows both teams' scenario scores above the individual counters.
 
 ## Verification
 

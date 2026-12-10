@@ -2450,8 +2450,9 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 Done:
 - Solo arena (`--solo-arena <hash>`): Multiplayer opens a setup flow for player count, map, scenario, character,
   and match options. The map, scenario, and character entries come from the PS2 disc. The playable solo Arena
-  path supports one optional bot, health settings, a score limit, damage modifiers, and the disc’s weapon sets. Seven arenas support
-  the bot and Ravine opens for exploration.
+  path supports up to four bots from the disc’s roster, spawn rules, health settings, a score limit, damage
+  modifiers, weapon sets, and the console radar and kill/death counters. Seven arenas support bots and Ravine
+  opens for exploration.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

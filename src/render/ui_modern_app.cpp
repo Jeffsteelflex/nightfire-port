@@ -165,7 +165,12 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
         std::vector<ui::ArenaSetup::Entry> maps, scenarios, characters;
         for (const auto& row : arena_entries_) maps.push_back(entry(row.level, row.name_label, row.description_label, row.image));
         for (const auto& row : arena_scenarios()) scenarios.push_back(entry(row.value, row.name_label, row.description_label, row.image));
-        for (const auto& row : arena_characters()) characters.push_back(entry(row.value, row.name_label, row.description_label, row.image));
+        for (const auto& row : arena_characters()) {
+            auto character = entry(row.value, row.name_label, row.description_label, row.image);
+            character.skin = row.skin;
+            character.name_label = row.name_label;
+            characters.push_back(std::move(character));
+        }
         // P_MPPLAYERMODS_Handler: rótulos em ordem de linhas da PickupMatrix.
         constexpr std::array<uint32_t, kPickupSets> names{0x1a0, 0x1a2, 0x1a4, 0x1a6, 0x1a8, 0x24f,
                                                          0x3db, 0x3dc, 0x3dd, 0x3de, 0x1b2};

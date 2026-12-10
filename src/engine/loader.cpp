@@ -8,8 +8,10 @@
 #include "engine/gamestate.h"
 #include "engine/hashtable.h"
 #include "engine/memory.h"
-#include "engine/parsemap.h"
 #include "engine/modules.h"
+#include "engine/parsemap.h"
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "platform/psi.h"
 #include "platform/psi_file.h"
@@ -77,24 +79,22 @@ uint8_t* read_dir_entry(uint8_t* p) {
     return p;
 }
 
-// Tabela de MP_NeedFile (0x0026d48c): itens de mapa que o multijogador dispensa e a skin de cada um.
+// MP_skins (0x0026d488): o par pele e pacote de geometria usado por MP_NeedFile.
 struct MPFILE_tag {
-    uint32_t hash;
-    uint32_t unknown_04;
-    uint8_t need;
     uint32_t skin;
+    uint32_t geometry;
 };
-const MPFILE_tag MPFiles[0x1d] = {
-    {0x010001b4, 4, 0, 0x050000a5}, {0x010001ec, 4, 0, 0x0500008e}, {0x010001bc, 5, 0, 0x05000092},
-    {0x010001c5, 6, 0, 0x05000095}, {0x010001c9, 6, 0, 0x05000096}, {0x010001d5, 6, 0, 0x05000097},
-    {0x010001dd, 4, 0, 0x05000098}, {0x010001de, 4, 0, 0x0500009a}, {0x010001e1, 4, 0, 0x050000c6},
-    {0x0100021b, 4, 0, 0x0500009e}, {0x010001e5, 5, 0, 0x050000a0}, {0x010001e7, 4, 0, 0x050000a4},
-    {0x010001eb, 4, 0, 0x0500008b}, {0x010001b7, 4, 0, 0x050000bb}, {0x0100020b, 4, 0, 0x0500001c},
-    {0x0100012f, 4, 0, 0x0500001d}, {0x0100012a, 4, 0, 0x0500001f}, {0x0100012d, 4, 0, 0x05000056},
-    {0x0100015a, 6, 0, 0x05000060}, {0x0100016a, 6, 0, 0x05000063}, {0x01000170, 6, 0, 0x05000086},
-    {0x010001af, 6, 0, 0x05000081}, {0x010001aa, 7, 0, 0x05000082}, {0x010001ab, 6, 0, 0x05000084},
-    {0x010001ad, 4, 0, 0x0500006b}, {0x0100017e, 5, 0, 0x05000085}, {0x010001ae, 4, 0, 0x0500007b},
-    {0x010001a1, 4, 0, 0x050000b9}, {0x01000208, 4, 0, 0x00000000},
+constexpr MPFILE_tag MPFiles[] = {
+    {0x05000089, 0x010001b4}, {0x050000a5, 0x010001ec}, {0x0500008e, 0x010001bc},
+    {0x05000092, 0x010001c5}, {0x05000095, 0x010001c9}, {0x05000096, 0x010001d5},
+    {0x05000097, 0x010001dd}, {0x05000098, 0x010001de}, {0x0500009a, 0x010001e1},
+    {0x050000c6, 0x0100021b}, {0x0500009e, 0x010001e5}, {0x050000a0, 0x010001e7},
+    {0x050000a4, 0x010001eb}, {0x0500008b, 0x010001b7}, {0x050000bb, 0x0100020b},
+    {0x0500001c, 0x0100012f}, {0x0500001d, 0x0100012a}, {0x0500001f, 0x0100012d},
+    {0x05000056, 0x0100015a}, {0x05000060, 0x0100016a}, {0x05000063, 0x01000170},
+    {0x05000086, 0x010001af}, {0x05000081, 0x010001aa}, {0x05000082, 0x010001ab},
+    {0x05000084, 0x010001ad}, {0x0500006b, 0x0100017e}, {0x05000085, 0x010001ae},
+    {0x0500007b, 0x010001a1}, {0x050000b9, 0x01000208},
 };
 
 }  // namespace
@@ -342,7 +342,12 @@ uint32_t LoadableReload(uint32_t hash) {
 bool MP_NeedFile(uint32_t hash) {
     if (GameState.multiplayer == 0) return true;
     for (const MPFILE_tag& f : MPFiles) {
-        if (f.hash == hash) return f.need != 0;
+        if (f.geometry != hash) continue;
+        if (!ResetMap_IsSoloArena()) return false;
+        for (const auto& bot : nf::solo_arena::rules().bots) {
+            if (bot.enabled && bot.skin == f.skin) return true;
+        }
+        return false;
     }
     return true;
 }

@@ -36,6 +36,7 @@ struct ArenaMenuChoice {
     uint32_t name_label;
     uint32_t description_label;
     uint32_t image;
+    uint32_t skin = 0;
 };
 const std::vector<ArenaMenuChoice>& arena_scenarios();
 const std::vector<ArenaMenuChoice>& arena_characters();
