@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 
 #include "engine/anim.h"
@@ -13,22 +14,26 @@
 #include "engine/modules.h"
 #include "engine/object.h"
 #include "engine/parsemap.h"
+#include "engine/pc_text.h"
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/text.h"
+#include "engine/txt.h"
 #include "engine/view.h"
 #include "platform/pending.h"
 
 namespace nf::solo_arena {
 
-void Round::eliminate(int victim, bool credited) {
-    if (victim < kHuman || victim > kOpponent || finished() || respawn[victim] > 0.0f) return;
+bool Round::eliminate(int victim, bool credited) {
+    if (victim < kHuman || victim > kOpponent || finished() || respawn[victim] > 0.0f) return false;
     if (victim == kOpponent && credited) ++score;
     if (finished()) {
         respawn.fill(0.0f);
-        return;
+    } else {
+        respawn[victim] = kRespawnTicks;
     }
-    respawn[victim] = kRespawnTicks;
+    return true;
 }
 
 unsigned Round::advance(float ticks) {
@@ -177,8 +182,13 @@ void MP_PlayerKilled(obj_tag* obj) {
     }
     if (!started) return;
     if (obj == glb_players[kOpponent]) {
-        match.eliminate(kOpponent, credited_opponent);
+        const bool eliminated = match.eliminate(kOpponent, credited_opponent);
         credited_opponent = false;
+        if (eliminated) {
+            char* message = Txt_GetStringFromHeap(0);
+            std::snprintf(message, kStringHeapSize, "%s", PcText_Get(PcText::ArenaBondDied));
+            Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+        }
     } else if (obj == glb_players[kHuman]) {
         match.eliminate(kHuman, false);
     }

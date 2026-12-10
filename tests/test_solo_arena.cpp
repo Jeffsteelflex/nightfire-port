@@ -7,8 +7,8 @@ using namespace nf::solo_arena;
 TEST(solo_arena_scores_once_per_credited_elimination_and_ends_at_three) {
     Round match;
     for (int score = 1; score <= kScoreLimit; ++score) {
-        match.eliminate(kOpponent, true);
-        match.eliminate(kOpponent, true);
+        CHECK(match.eliminate(kOpponent, true));
+        CHECK(!match.eliminate(kOpponent, true));
         CHECK(match.score == score);
         if (score < kScoreLimit) {
             CHECK(!match.finished());
@@ -24,7 +24,7 @@ TEST(solo_arena_scores_once_per_credited_elimination_and_ends_at_three) {
 
 TEST(solo_arena_does_not_score_for_uncredited_deaths) {
     Round match;
-    match.eliminate(kOpponent, false);
+    CHECK(match.eliminate(kOpponent, false));
     match.eliminate(kHuman, true);
     CHECK(match.score == 0);
     CHECK(match.advance(kRespawnTicks) == 3u);

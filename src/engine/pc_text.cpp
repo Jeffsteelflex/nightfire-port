@@ -395,6 +395,7 @@ const Entry kTable[] = {
     {"Pontos", "Score"},
     {"Rodada concluída", "Round complete"},
     {"Esc para reiniciar ou sair", "Esc to restart or quit"},
+    {"Bond morreu", "Bond died"},
     {"As missões de carro ainda não foram portadas: esta foi pulada e a seguinte foi liberada.",
      "Driving missions are not available yet: this one was skipped and the next one unlocked."},
     {"Menu principal", "Main menu"},

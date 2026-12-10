@@ -17,7 +17,7 @@ struct Round {
     int score = 0;
 
     bool finished() const { return score >= kScoreLimit; }
-    void eliminate(int victim, bool credited);
+    bool eliminate(int victim, bool credited);
     unsigned advance(float ticks);
 };
 

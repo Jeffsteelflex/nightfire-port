@@ -283,6 +283,7 @@ enum class PcText : uint16_t {
     ArenaScore,
     ArenaRoundComplete,
     ArenaRoundExit,
+    ArenaBondDied,
     FeDriving,
     FeMainHeader,  // o menu principal Modern (src/ui/modern_front.h)
     FeQuit,
