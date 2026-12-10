@@ -26,10 +26,10 @@ David confirmed that he could spawn and explore `07000023` in the Apple Silicon 
 ### Open issues
 
 - **Falling death leaves the player on the death screen.** David fell off a cliff and stayed on the death screen. Verify that an environmental death respawns the player without awarding a point.
-- **Restart can return to the current game.** David selected Restart from the pause menu and resumed play at the current position. Reproduce from the pause menu and check for a fresh spawn and reset round state.
-- **Quit might fail after death.** David initially returned to gameplay after choosing Quit Mission, then successfully returned to the main menu on a retry. A scripted test confirmed that Quit Mission returns to the main menu while the player is alive. Test from the death screen to check the suspected failure.
 - **Objective items appear during the walkthrough.** David saw a Capture the Flag flag, a CD, and a terminal he associated with Uplink. Confirm which modes own each placement. The free-for-all match should spawn its weapon and other relevant pickups and omit objective items for the other modes. Check the filtering before calling free-for-all playable. The stationary-opponent test can proceed while this is open.
 - **Collision on objective props.** David could walk through some of the objective props. Check which props should block movement when their modes are active. For free-for-all, verify that omitted props leave no invisible collision and that any retained solid fixtures still block movement. Full collision behavior for other modes can wait until those modes are implemented.
+
+In the completed round's pause menu, **Enter** selects the highlighted action and **Esc** closes the pause menu. Confirm **Yes** to restart the round or return to the main menu. Both transitions work when the player is alive or dead.
 
 ## 1. Make a round work with a stationary opponent
 

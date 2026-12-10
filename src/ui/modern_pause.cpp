@@ -651,7 +651,8 @@ void PauseScreen::frame(float dt, const UiInput& in, const MmSnapshot& s, const 
 
     // A entrada.
     const bool in_options = tab() == Tab::Options && options_.active();
-    nav_.read(in, cv, dt, *tk_, in_options || dialog_.open);
+    const bool multiplayer_menu = s.multiplayer && tab() == Tab::Pause;
+    nav_.read(in, cv, dt, *tk_, in_options || dialog_.open || multiplayer_menu);
     bool injected[kNavCount] = {};
     for (int i = 0; i < kNavCount; ++i) {
         injected[i] = pending_nav_[i];
@@ -716,13 +717,14 @@ void PauseScreen::prompts(PromptBar& bar) const {
         p.label = T(label);
         bar.prompts.push_back(p);
     };
-    const std::wstring sel = bind_key("menu_select");
+    const bool multiplayer_menu = snap_.multiplayer && tab() == Tab::Pause;
+    const std::wstring sel = multiplayer_menu ? L"Enter" : bind_key("menu_select");
     if (dialog_.open) {
         add(kActSelect, sel.empty() ? L"Enter" : sel, "xbox_a", PcText::MdPromptSelect);
         add(kActBack, L"Esc", "xbox_b", PcText::MdPromptBack);
         return;
     }
-    const std::wstring resume = bind_key("pause");
+    const std::wstring resume = multiplayer_menu ? L"Esc" : bind_key("pause");
     add(kActResume, resume.empty() ? L"Enter" : resume, "xbox_menu", PcText::MpPromptResume);
     if (tab() == Tab::Controls) {
         bar.prompts.push_back(Prompt{L"← →", pad ? std::string("xbox_dpad_h") : std::string(), T(PcText::MdPromptChange), 0});
