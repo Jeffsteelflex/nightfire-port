@@ -42,6 +42,7 @@
 //                         do usuário: é só para ele, não pode ser compartilhado. Nunca dentro de um repositório git
 //   --out <arquivo.exe>   com --pack-disc: onde gravar (padrão: <executável>-personal.exe ao lado dele)
 //   --pack-no-movies      com --pack-disc: sem os filmes (uns 850 MB a menos)
+//   --solo-arena 07000023  explora a arena de desenvolvimento com um jogador
 //   --level <hash>        começa direto nessa fase (sem o menu principal); sem ele, o menu principal do jogo
 //                         (07000048: idioma, cartão, "Press START", o menu, os codinomes e o mapa das missões)
 //   --save-dir <pasta>    a pasta do cartão de memória (os perfis; padrão: saves\ ao lado do executável). Com
@@ -297,6 +298,7 @@ struct Options {
     std::wstring pack_out;        // --out
     bool pack_movies = true;      // --pack-no-movies
     std::string level;      // --level (vazio: o menu principal)
+    bool solo_arena = false;
     std::wstring save_dir;  // --save-dir
     int width = 1600, height = 900;
     nf::WindowMode window_mode = nf::WindowMode::Windowed;  // --fullscreen: Borderless
@@ -765,6 +767,10 @@ Options parse_args(int argc, wchar_t** argv) {
         else if (a == L"--pack-no-movies") o.pack_movies = false;
         else if (a == L"--config") next();  // já lido acima
         else if (a == L"--level") o.level = narrow(next());
+        else if (a == L"--solo-arena") {
+            if (next() != L"07000023") throw std::runtime_error("Use --solo-arena 07000023.");
+            o.solo_arena = true;
+        }
         else if (a == L"--save-dir") o.save_dir = next();
         else if (a == L"--width") o.width = std::stoi(next());
         else if (a == L"--height") o.height = std::stoi(next());
@@ -893,6 +899,10 @@ Options parse_args(int argc, wchar_t** argv) {
             o.fps_cap = 0;
         }
         if (!o.wait_given) o.wait = 1.0f;
+    }
+    if (o.solo_arena) {
+        if (!o.level.empty() || o.intro_movie) throw std::runtime_error("Solo arena chooses its own level.");
+        o.level = "07000023";
     }
     // O protótipo de Direct3D 9 só desenha o 2D original: os menus Modern e a camada 2D HD são Direct2D (Direct3D 11).
     if (o.d3d9ff) {
@@ -1940,9 +1950,13 @@ int nf_app_main(int argc, wchar_t** argv) {
         for (size_t i = 0; i < levels.size(); ++i) {
             if (levels[i] == first_level) level_index = i;
         }
+        if (opt.solo_arena && (levels.empty() || levels[level_index] != first_level)) {
+            throw std::runtime_error("The disc does not contain the requested solo arena.");
+        }
+        ResetMap_SetSoloArena(opt.solo_arena);
         // Só do PC: o cartão de memória é uma pasta (saves\ ou --save-dir); nas capturas sem --save-dir, em memória.
         std::unique_ptr<nf::FolderCard> folder_card;
-        if (!opt.save_dir.empty() || !scripted) {
+        if (!opt.solo_arena && (!opt.save_dir.empty() || !scripted)) {
             folder_card = std::make_unique<nf::FolderCard>(opt.save_dir.empty() ? nf::default_save_dir() : opt.save_dir);
             nf::set_card(folder_card.get());
         }
@@ -2155,6 +2169,9 @@ int nf_app_main(int argc, wchar_t** argv) {
         // Fim do ResetMap_Load: monta a lista de desenho a partir das estruturas do jogo.
         const auto on_level_loaded = [&]() {
             interp.reset();  // a fase nova não se interpola com a anterior (um corte)
+            if (ResetMap_IsSoloArena() && glb_players[0] == nullptr) {
+                throw std::runtime_error("Solo arena did not find a player spawn.");
+            }
             gfx.collect(draws);
             // A fase carregada (o menu principal e os menus do jogo também trocam de fase).
             {

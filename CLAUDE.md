@@ -2448,6 +2448,9 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 ## Status (update this section with every milestone)
 
 Done:
+- Solo arena walkthrough (`--solo-arena 07000023`): one unarmed local player from an arena spawn marker,
+  with an in-memory card. Verified on Apple Silicon with mouse look and movement from scripted input,
+  a real-disc loader check for the arena, a campaign smoke capture, and all 1,010 unit tests.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

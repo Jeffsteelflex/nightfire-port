@@ -162,7 +162,15 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             if (main_map && !multiplayer()) Player_AddNewStartPos(&pos, &rot, 1, level);
             break;
         case 0x25:
-            if (main_map && multiplayer()) pending("MP_RegisterSpawnPoint");
+            if (main_map && multiplayer()) {
+                if (ResetMap_IsSoloArena()) {
+                    // O parâmetro de uma arena é um grupo, não um canal do início de campanha.
+                    level_tag spawn{};
+                    Player_AddNewStartPos(&pos, &rot, 1, &spawn);
+                } else {
+                    pending("MP_RegisterSpawnPoint");
+                }
+            }
             break;
         case 0x26:
             if (main_map && multiplayer()) pending("MP_RegisterMPObject");

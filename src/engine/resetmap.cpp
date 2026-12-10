@@ -105,6 +105,16 @@ uint32_t movie_script(uint32_t movie) {
 
 }  // namespace
 
+namespace {
+bool solo_arena_enabled;
+}
+
+void ResetMap_SetSoloArena(bool enabled) { solo_arena_enabled = enabled; }
+
+bool ResetMap_IsSoloArena() {
+    return solo_arena_enabled && GameState.level_file == 0x07000023;
+}
+
 // [decomp] 0x001d5080 ResetMap_GameInit
 void ResetMap_GameInit() {
     GameState.level_file = GameState.load_file & 0xff00ffff;

@@ -477,7 +477,12 @@ void Player_InitWeapon(BLData* b, obj_tag* obj, level_tag*) {
     b->look_state = 3;
     int16_t last = VIDEO_FRAME_RATE == 50 ? 0x59 : 0x5b;
     if (mp_flag(0x180) != 0) {
-        MP_EquipPlayer(obj);
+        if (ResetMap_IsSoloArena()) {
+            Player_InitAmmoWeapons(obj);
+            anim->next_weapon = kWeaponNone;
+        } else {
+            MP_EquipPlayer(obj);
+        }
         Player_CheckWeaponsLoaded(b);
         return;
     }
