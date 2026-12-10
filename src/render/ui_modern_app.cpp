@@ -5,10 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cwchar>
+#include <utility>
 
 #include "data/files_bin.h"
 #include "data/pack_images.h"
+#include "engine/menu_frontend.h"
 #include "engine/menu_modern.h"
+#include "engine/txt.h"
 #include "engine/weapon_wheel.h"
 #include "platform/keys.h"
 #include "platform/os.h"
@@ -97,8 +101,15 @@ bool ModernUiApp::open_pause(ui::PauseScreen::Tab tab) {
     return true;
 }
 
+void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries) {
+    arena_entries_ = std::move(entries);
+    Menu_PortSetArenaPicker(available_ && !arena_entries_.empty());
+}
+
+uint32_t ModernUiApp::take_arena() { return std::exchange(chosen_arena_, 0); }
+
 bool ModernUiApp::active() const {
-    return pause_.active() || fail_.active() || results_.active() || front_.active() || warning_.active();
+    return arena_.active() || pause_.active() || fail_.active() || results_.active() || front_.active() || warning_.active();
 }
 
 uint32_t ModernUiApp::hidden_2d() const {
@@ -135,6 +146,17 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
     } else if (warning_.active() && !warning_.closing()) {
         warning_.close();
     }
+    if (Menu_PortTakeArenaPickerRequest()) {
+        std::vector<ui::ArenaPicker::Entry> entries;
+        for (const auto& entry : arena_entries_) {
+            const char* name = Txt_BindLabel(entry.name_label, 0);
+            wchar_t fallback[12];
+            std::swprintf(fallback, std::size(fallback), L"%08x", entry.level);
+            entries.push_back({entry.level, name != nullptr && *name != 0 ? ui::widen(name) : fallback});
+        }
+        arena_.open(std::move(entries));
+        if (!arena_.active()) Menu_PortCloseArenaPicker();
+    }
     if (!active()) {
         if (was_active_) {
             psiInput_SetModal(false);
@@ -154,6 +176,17 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
     ui_in.pad = psiInput_PlayerPad();
     ui_in.device = psiInput_ActiveDevice();
     const ui::Canvas cv = ui::make_canvas(renderer_->width(), renderer_->height());
+    if (arena_.active()) {
+        if (s.page != kMmFeMain) arena_.close();
+        else chosen_arena_ = arena_.frame(dt, ui_in, cv, tokens_);
+        if (!arena_.active()) {
+            Menu_PortCloseArenaPicker();
+            front_.release_input();
+        }
+        psiInput_SetModal(true);
+        was_active_ = true;
+        return;
+    }
     Renderer* r = renderer_;
     const ui::Measure measure = [r](const std::wstring& t, const ui::TextStyle& st) { return r->modern_measure(t, st); };
     pause_.frame(dt, ui_in, s, cv, measure);
@@ -259,6 +292,7 @@ void ModernUiApp::draw(const std::vector<DrawItem>& overlay, const FrameParams& 
     results_.build(dl, cv, measure);
     pause_.build(dl, cv, measure);
     warning_.build(dl, cv, measure);
+    if (arena_.active()) arena_.draw(dl, cv, tokens_);
     renderer_->draw_modern(dl, cv);
 }
 
@@ -302,6 +336,7 @@ void ModernUiApp::draw_wheel(ui::WheelView view, const FrameParams& frame) {
 }
 
 bool ModernUiApp::mouse_active() const {
+    if (arena_.active()) return true;
     if (pause_.active()) return pause_.mouse_active();
     if (fail_.active()) return fail_.mouse_active();
     if (results_.active()) return results_.mouse_active();
@@ -313,6 +348,7 @@ std::string ModernUiApp::describe() const {
     std::string s = pause_.options().describe();
     s += " | desenho " + (renderer_ != nullptr ? renderer_->modern_describe() : std::string("-"));
     s += " tokens " + tokens_status_;
+    if (arena_.active()) s += "\narena_picker maps " + std::to_string(arena_.count());
     char bridge[256];
     MenuModern_Describe(bridge, sizeof(bridge));
     s += "\n" + pause_.describe() + "\n" + fail_.describe() + "\n" + results_.describe() + "\n" + front_.describe() + "\n" +

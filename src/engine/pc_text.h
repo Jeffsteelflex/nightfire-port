@@ -276,7 +276,10 @@ enum class PcText : uint16_t {
     MrMedal,
     MrBonus,
     MrToastDossier,
-    FeMultiplayer,  // o menu principal: os avisos do que não foi portado
+    FeMultiplayer,  // aviso quando a lista de arenas não está disponível
+    ArenaHeading,
+    ArenaHelp,
+    ArenaBack,
     FeDriving,
     FeMainHeader,  // o menu principal Modern (src/ui/modern_front.h)
     FeQuit,

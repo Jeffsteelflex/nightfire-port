@@ -39,8 +39,7 @@
 // fica preto.
 //
 // Só no port (comentado nas funções):
-// - C_GOMULTIPLAYER_Handler: o multijogador não foi portado; escolher mostra a caixa de mensagem do jogo com
-//   "Multiplayer is not available yet." em vez de ir à página 0x40000019.
+// - C_GOMULTIPLAYER_Handler: abre a lista de arenas solo do port.
 // - Missões de carro (09xxxxxx, DRIVING.ELF, não portado): o jogo chama psiLaunchDriving; o port dá a missão
 //   por pulada (Menu_SetLevelBonus sem medalha: libera a seguinte) e volta ao mapa das missões com uma caixa
 //   de aviso (Menu_PortDrivingSkipped, engine/gameflow.cpp).
@@ -163,6 +162,9 @@ int32_t P_ESTHERO_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t mes
 int32_t P_MAIN_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t C_GONIGHTFIRE_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t C_GOMULTIPLAYER_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
+void Menu_PortSetArenaPicker(bool available);
+bool Menu_PortTakeArenaPickerRequest();
+void Menu_PortCloseArenaPicker();
 int32_t C_GOCODENAMES_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t P_FMV_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);
 int32_t P_TRAILER_Handler(uint8_t index, M_CONTROL* c, uint32_t id, uint32_t message, int32_t a, int32_t b);

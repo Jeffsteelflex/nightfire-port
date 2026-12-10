@@ -27,8 +27,9 @@ uint32_t GetLevelToLoadFromMovieCode(uint32_t movie);
 // fases da campanha passam antes pelo filme de abertura (códigos 071xxxxx).
 void ResetMap_LevelToLoad(uint32_t level, int8_t warm, int8_t no_movie);
 
-// Modo de desenvolvimento que usa os pontos de nascimento da primeira arena.
-void ResetMap_SetSoloArena(bool enabled);
+bool ResetMap_IsMultiplayerArena(uint32_t level);
+// O modo solo vale só para o mapa escolhido, ou zero para desligar.
+void ResetMap_SetSoloArena(uint32_t level);
 bool ResetMap_IsSoloArena();
 // Fase inicial do boot: a do GameState ou, sem ela, o menu principal (07000048).
 void Reset_MapLoadSettings();

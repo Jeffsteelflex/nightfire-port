@@ -2,9 +2,9 @@
 
 ## First playable milestone
 
-One human plays with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
+One human plays a free-for-all match with mouse and keyboard against one bot in arena `07000023`. The match uses a single camera. Each credited elimination earns one point. The first participant to three points wins and can start another round. Three points keeps the first build quick to test.
 
-Start with a development command such as `--solo-arena 07000023`. The first milestone covers one map, one bot, and one match rule. The multiplayer menu, other maps and modes, additional bots, split-screen, and online play are follow-up work.
+The Multiplayer menu opens a picker for exploring the disc’s eight arenas. The first combat milestone covers one map, one bot, and one match rule. Expanding combat to the other maps and modes, additional bots, split-screen, and online play are follow-up work.
 
 ## What the checkout already provides
 
@@ -15,11 +15,23 @@ Start with a development command such as `--solo-arena 07000023`. The first mile
 
 ## 0. Explore the arena alone
 
-Use `--solo-arena 07000023` to put one human on the map with its native spawn markers. Confirm that the normal first-person camera, mouse look, movement, and floor collision work. This checkpoint uses an empty arena and starts the player unarmed. The development launch uses an in-memory card to keep playtest progress out of the campaign saves.
+On the main menu, select **Multiplayer** and choose an arena. The picker uses the map names and order from the disc and appears in both menu styles. Each exploration session starts one unarmed human at an arena spawn marker. From the pause menu, restart the current map or quit to the main menu to choose a different one.
+
+`--solo-arena <map hash>` is the direct development entry point. Arena exploration uses an in-memory card to keep playtest progress out of the campaign saves.
+
+## Arena walkthrough playtest
+
+David confirmed that he could spawn and explore `07000023` in the Apple Silicon build. The walkthrough intentionally starts unarmed, and opponents are part of the later match milestones.
+
+### Open issues
+
+- **Weapon pickups, switching, and firing.** David could collect weapon pickups by walking over them but could not equip, switch to, or fire the weapons. For the first match, give the player one usable weapon and verify that it fires a normal projectile. Then check the full pickup path with two weapons, including selecting the collected weapon and firing it.
+- **Objective items appear during the walkthrough.** David saw a Capture the Flag flag, a CD, and a terminal he associated with Uplink. Confirm which modes own each placement. The free-for-all match should spawn its weapon and other relevant pickups and omit objective items for the other modes. Check the filtering before calling free-for-all playable. The stationary-opponent test can proceed while this is open.
+- **Collision on objective props.** David could walk through some of the objective props. Check which props should block movement when their modes are active. For free-for-all, verify that omitted props leave no invisible collision and that any retained solid fixtures still block movement. Full collision behavior for other modes can wait until those modes are implemented.
 
 ## 1. Make a round work with a stationary opponent
 
-1. Add the development entry point to the [app](../src/app/app_main.cpp) and load the arena through the existing map flow. Validate the arena before activating the mode. Gate the new round logic on the explicit launch request, since ordinary `--level` loads can already set the multiplayer flag.
+1. Extend the existing development entry point in the [app](../src/app/app_main.cpp) and load the arena through the existing map flow. Validate the arena before activating the mode. Gate the new round logic on the explicit launch request, since ordinary `--level` loads can already set the multiplayer flag.
 2. Inspect the arena's spawn markers and choose two distinct valid positions. Spawn the human through the existing player path. Use a stationary opponent as a test fixture and verify that a normal projectile can hit it and receive kill credit through the existing damage path.
 3. Use the existing match hooks to start, update, and end the round. Award points once per confirmed elimination. Suicides and environmental deaths award zero points. Respawn a defeated participant on a simulation-tick delay that pauses with the game. End the round at three points and cancel any pending respawn.
 4. Show both scores and the winner in a small development display. Wire replay and exit through the existing game flow. Starting a fresh round resets the score, timers, and participants.

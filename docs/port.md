@@ -3272,7 +3272,7 @@ o mouse também: passar por cima e clicar nos botões e nas teclas do teclado da
 (o do meio escolhe, os outros giram até ele) e a roda do mouse para girar a roda em qualquer lugar da página.
 
 Os filmes (as aberturas, o clipe, a demonstração, o fim de jogo e os fundos animados das páginas) tocam: ver "Filmes".
-O multijogador mostra "Multiplayer is not available yet."; uma missão de carro (o DRIVING.ELF não foi
+A opção Multiplayer abre a lista de arenas para exploração solo. Uma missão de carro (o DRIVING.ELF não foi
 portado) é pulada: conta como feita, sem medalha, a seguinte fica liberada e o mapa mostra um aviso. As páginas de
 opções do codinome: ver "Opções do codinome".
 

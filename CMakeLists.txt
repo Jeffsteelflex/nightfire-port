@@ -398,6 +398,7 @@ add_library(nf_ui_modern STATIC
     src/ui/modern_pause.cpp
     src/ui/modern_end.cpp
     src/ui/modern_front.cpp
+    src/ui/arena_picker.cpp
     src/ui/modern_dossier.cpp
     src/ui/modern_wheel.cpp
     src/ui/modern_setup.cpp
@@ -643,6 +644,7 @@ add_executable(nf_tests
     tests/test_modern_menus.cpp
     tests/test_frontend.cpp
     tests/test_modern_front.cpp
+    tests/test_arena_picker.cpp
     tests/test_modern_dossier.cpp
     tests/test_options_pages.cpp
     tests/test_movie.cpp

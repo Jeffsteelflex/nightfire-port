@@ -55,7 +55,7 @@ The aim is to play the original game the way it was made, plus the PC features i
 
 ### Not started or parked
 
-- Multiplayer (planned last).
+- Multiplayer matches and bots (planned last). The Multiplayer menu opens a solo arena picker for all eight maps.
 - The RTX Remix path (`--renderer d3d9ff`) is an early prototype and is parked.
 
 ## Requirements

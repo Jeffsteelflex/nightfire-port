@@ -42,7 +42,7 @@
 //                         do usuário: é só para ele, não pode ser compartilhado. Nunca dentro de um repositório git
 //   --out <arquivo.exe>   com --pack-disc: onde gravar (padrão: <executável>-personal.exe ao lado dele)
 //   --pack-no-movies      com --pack-disc: sem os filmes (uns 850 MB a menos)
-//   --solo-arena 07000023  explora a arena de desenvolvimento com um jogador
+//   --solo-arena <hash>   explora uma arena do disco com um jogador
 //   --level <hash>        começa direto nessa fase (sem o menu principal); sem ele, o menu principal do jogo
 //                         (07000048: idioma, cartão, "Press START", o menu, os codinomes e o mapa das missões)
 //   --save-dir <pasta>    a pasta do cartão de memória (os perfis; padrão: saves\ ao lado do executável). Com
@@ -239,6 +239,7 @@
 #include "engine/weather.h"
 #include "game/boot.h"
 #include "game/level_scene.h"
+#include "game/menu_tables.h"
 #include "platform/audio_out.h"
 #include "platform/bench_stats.h"
 #include "platform/gpu_adapter.h"
@@ -298,7 +299,7 @@ struct Options {
     std::wstring pack_out;        // --out
     bool pack_movies = true;      // --pack-no-movies
     std::string level;      // --level (vazio: o menu principal)
-    bool solo_arena = false;
+    uint32_t solo_arena = 0;
     std::wstring save_dir;  // --save-dir
     int width = 1600, height = 900;
     nf::WindowMode window_mode = nf::WindowMode::Windowed;  // --fullscreen: Borderless
@@ -768,8 +769,13 @@ Options parse_args(int argc, wchar_t** argv) {
         else if (a == L"--config") next();  // já lido acima
         else if (a == L"--level") o.level = narrow(next());
         else if (a == L"--solo-arena") {
-            if (next() != L"07000023") throw std::runtime_error("Use --solo-arena 07000023.");
-            o.solo_arena = true;
+            const std::wstring hash = next();
+            size_t consumed = 0;
+            if (hash.size() != 8) throw std::runtime_error("Use --solo-arena <eight-digit map hash>.");
+            o.solo_arena = uint32_t(std::stoul(hash, &consumed, 16));
+            if (consumed != hash.size() || !ResetMap_IsMultiplayerArena(o.solo_arena)) {
+                throw std::runtime_error("Use --solo-arena with a multiplayer map hash.");
+            }
         }
         else if (a == L"--save-dir") o.save_dir = next();
         else if (a == L"--width") o.width = std::stoi(next());
@@ -902,7 +908,9 @@ Options parse_args(int argc, wchar_t** argv) {
     }
     if (o.solo_arena) {
         if (!o.level.empty() || o.intro_movie) throw std::runtime_error("Solo arena chooses its own level.");
-        o.level = "07000023";
+        char hash[9];
+        std::snprintf(hash, sizeof(hash), "%08x", o.solo_arena);
+        o.level = hash;
     }
     // O protótipo de Direct3D 9 só desenha o 2D original: os menus Modern e a camada 2D HD são Direct2D (Direct3D 11).
     if (o.d3d9ff) {
@@ -1954,12 +1962,12 @@ int nf_app_main(int argc, wchar_t** argv) {
             throw std::runtime_error("The disc does not contain the requested solo arena.");
         }
         ResetMap_SetSoloArena(opt.solo_arena);
-        // Só do PC: o cartão de memória é uma pasta (saves\ ou --save-dir); nas capturas sem --save-dir, em memória.
+        // A exploração das arenas usa o cartão em memória; a campanha continua a usar o cartão escolhido.
         std::unique_ptr<nf::FolderCard> folder_card;
-        if (!opt.solo_arena && (!opt.save_dir.empty() || !scripted)) {
+        if (!opt.save_dir.empty() || !scripted) {
             folder_card = std::make_unique<nf::FolderCard>(opt.save_dir.empty() ? nf::default_save_dir() : opt.save_dir);
-            nf::set_card(folder_card.get());
         }
+        nf::set_card(opt.solo_arena ? nullptr : folder_card.get());
         // Texturas e malhas nascem durante o ResetMap_Load (psiCreateMapTextures/psiCreateEntityGfx).
         RuntimeGfx gfx(renderer);
         // A tela de carga (platform/psi_loading.h): apresentada só numa janela de verdade.
@@ -1995,6 +2003,15 @@ int nf_app_main(int argc, wchar_t** argv) {
         // pausa quando [ui] menu_style = modern.
         ModernUiApp modern;
         modern.init(renderer, ui_hd.dir(), NF_PORT_BUILD);
+        std::vector<nf::ArenaMenuEntry> arena_entries;
+        if (!d3d9) {
+            for (const auto& entry : nf::arena_menu_entries()) {
+                char file[13];
+                std::snprintf(file, sizeof(file), "%08x.bin", entry.level);
+                if (files.has(file)) arena_entries.push_back(entry);
+            }
+        }
+        modern.set_arena_entries(std::move(arena_entries));
         g_modern_app = &modern;
         // Os ícones da roda de armas: as imagens do dossiê do pacote do menu, lidas do FILES.BIN uma vez (as tabelas
         // ds_weapons/ds_gadgets já vieram do ELF).
@@ -2151,8 +2168,10 @@ int nf_app_main(int argc, wchar_t** argv) {
         // Pedidos de fase. ResetMap_LevelToLoad só aceita no estado de jogo (GF_WAIT_START), então o
         // pedido espera ali; sem filme de abertura (a fase pedida carrega direto).
         size_t pending_level = SIZE_MAX;
-        const auto request_level = [&](size_t index, int direction) {
+        bool pending_solo_arena = false;
+        const auto request_level = [&](size_t index, int direction, bool solo_arena = false) {
             pending_level = index;
+            pending_solo_arena = solo_arena;
             step = direction;
         };
         const auto start_pending_level = [&]() {
@@ -2161,16 +2180,23 @@ int nf_app_main(int argc, wchar_t** argv) {
             pending_level = SIZE_MAX;
             loaded = false;
             main_requested = true;
+            const uint32_t level = uint32_t(std::stoul(levels[level_index], nullptr, 16));
+            ResetMap_SetSoloArena(pending_solo_arena ? level : 0);
+            nf::set_card(pending_solo_arena ? nullptr : folder_card.get());
+            if (pending_solo_arena && MenuManager_Exists(0) != 0) MenuManager_Delete(0);
             // --intro-movie: com o filme de abertura, como o mapa das missões pede (07000001 -> 07100001).
-            ResetMap_LevelToLoad(uint32_t(std::stoul(levels[level_index], nullptr, 16)), 0, opt.intro_movie ? 0 : 1);
+            ResetMap_LevelToLoad(level, 0, opt.intro_movie && !pending_solo_arena ? 0 : 1);
         };
         bool win_done = false;  // --win
         bool channels_done = false;  // --channel
         // Fim do ResetMap_Load: monta a lista de desenho a partir das estruturas do jogo.
         const auto on_level_loaded = [&]() {
             interp.reset();  // a fase nova não se interpola com a anterior (um corte)
-            if (ResetMap_IsSoloArena() && glb_players[0] == nullptr) {
-                throw std::runtime_error("Solo arena did not find a player spawn.");
+            if (ResetMap_IsSoloArena()) {
+                if (glb_players[0] == nullptr) throw std::runtime_error("Solo arena did not find a player spawn.");
+            } else {
+                ResetMap_SetSoloArena(0);
+                nf::set_card(folder_card.get());
             }
             gfx.collect(draws);
             // A fase carregada (o menu principal e os menus do jogo também trocam de fase).
@@ -2262,7 +2288,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 DrawInfo[2] = opt.subtitles ? 1 : 0;
                 nf::game_options_rebase();  // --no-subtitles não vai para o .ini
                 GameFlow_PopState();
-                request_level(level_index, 1);
+                request_level(level_index, 1, opt.solo_arena != 0);
             }
             // O ResetMap_Load troca GF_LOAD_MAP por GF_LOCKS_INIT no fim da carga.
             // Um filme de abertura ou de fim (ResetMap_Load empilha GF_MOVIE no meio da carga) ainda não é a fase.
@@ -2651,6 +2677,12 @@ int nf_app_main(int argc, wchar_t** argv) {
                 // As telas Modern seguem os menus do jogo (a pausa, o fim de missão, o resultado) e só abrem com o
                 // estilo Modern em vigor.
                 modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern);
+                if (const uint32_t arena = modern.take_arena()) {
+                    char hash[9];
+                    std::snprintf(hash, sizeof(hash), "%08x", arena);
+                    const auto it = std::find(levels.begin(), levels.end(), hash);
+                    if (it != levels.end()) request_level(size_t(it - levels.begin()), 1, true);
+                }
                 // A roda de armas (engine/weapon_wheel.h): o comando seguro (o teclado e o controle da tabela de teclas),
                 // o movimento do mouse deste quadro (aberta, ele é dela: não chega ao jogo) e o analógico direito. Só com o
                 // Direct2D dos menus Modern (o desenho dela) e fora do caminho do Direct3D 9.

@@ -85,6 +85,7 @@ public:
     void build(DrawList& dl, const Canvas& cv, const Measure& m) const;
 
     bool mouse_active() const;
+    void release_input() { nav_.reset(); }
     // QUIT GAME confirmado (uma vez).
     bool take_quit() {
         const bool q = quit_;

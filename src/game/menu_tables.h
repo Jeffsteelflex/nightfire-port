@@ -13,6 +13,7 @@
 // Menu_UpgradeCheat chamando o portado, e compara a resposta, os bônus gravados (Menu_SetBonus) e as missões com o
 // Menu_SpecialCodenameCheck portado (engine/menu_secret.cpp).
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,12 @@ namespace nf {
 class Elf;
 
 bool init_menu_tables(const Elf& elf, std::string* error, std::vector<std::string>* log = nullptr);
+
+struct ArenaMenuEntry {
+    uint32_t level;
+    uint32_t name_label;
+};
+const std::vector<ArenaMenuEntry>& arena_menu_entries();
 
 // Devolve quantos códigos (vezes estados) conferem; `report` recebe as diferenças (vazio se nenhuma) ou o erro.
 int check_special_codenames(const Elf& elf, std::string* report);
