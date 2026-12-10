@@ -86,6 +86,9 @@ void define_weapons() {
         d->zoom_max = 4.0f;
         set_u32(w, 0x80, kGunItem);
     }
+    weapon_def(0x50)->klass = 0x50;
+    weapon_def(0x50)->selectable = 1;
+    weapon_def(0x50)->skin = kGunSkin;
     weapon_def(1)->klass = 1;
     weapon_def(1)->selectable = 1;
     const int16_t max = 50;
@@ -371,6 +374,14 @@ TEST(pickup_solo_arena_uses_the_selected_set_for_the_starter_and_pickups) {
     CHECK(pickup_of(picked)->state == kPickupRespawning && world.b->weapons[0x33].have == 1);
     Player_WeaponChange(world.player, 1, 0);
     CHECK(anim->next_weapon == 0x33);
+    CHECK(world.b->weapons[0x50].have == 1);
+    CHECK(Player_PortSelectGadget(world.player, 1) && anim->next_weapon == 0x50);
+
+    auto rules = nf::solo_arena::rules();
+    rules.grapple = false;
+    nf::solo_arena::configure(rules);
+    Player_ResetSoloArenaLoadout(world.player);
+    CHECK(world.b->weapons[0x50].have == 0 && anim->next_weapon == 2);
 }
 
 TEST(pickup_player_takes_weapon_then_ammo) {

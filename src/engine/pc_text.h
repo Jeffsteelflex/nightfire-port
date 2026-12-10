@@ -316,6 +316,8 @@ enum class PcText : uint16_t {
     ArenaProfessional,
     ArenaLocationDamage,
     ArenaRespawn,
+    ArenaGrapple,
+    ArenaGrappleHelp,
     ArenaFixedGuns,
     ArenaNoBots,
     ArenaFinishRule,

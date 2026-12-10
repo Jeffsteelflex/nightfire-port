@@ -34,6 +34,7 @@ struct Rules {
     std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {}, {}, {}}};
     bool professional = false;
     bool location_damage = true;
+    bool grapple = true;
     int weapon_set = 0;
     SpawnMode spawn_mode = SpawnMode::Random;
 

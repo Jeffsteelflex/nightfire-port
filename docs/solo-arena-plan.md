@@ -64,6 +64,8 @@ Under **Environment modifiers**, **Respawn** defaults to **Random**. **Near** an
 
 The Arena radar shows a grey dot for each living opponent. The HUD rotates and scales the dots with the player's view and puts contacts beyond 50 metres at the edge. The player's radar preference also controls the contacts. The Arena score panel uses the console's two counters for credited kills and deaths. An environmental death increments the death counter without awarding a kill. The executable has a separate team-score path that shows both teams' scenario scores above the individual counters.
 
+**Grapple** in **Environment modifiers** equips the gadget alongside your starting weapon at the start of the round and after respawning. The port enables it by default. Press **1** with the default keyboard bindings or choose it on the weapon wheel, then aim at a map anchor and hold Fire to pull yourself toward it.
+
 ## Verification
 
 - Use disc-free tests for score attribution, duplicate death notifications, respawn timing, pause, victory for either participant, and cleanup on replay or exit.

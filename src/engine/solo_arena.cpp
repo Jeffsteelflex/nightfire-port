@@ -182,6 +182,10 @@ void respawn_player() {
     player->health_shown = float(match_rules.player_health);
     player->pitch = player->pitch_target = 0.0f;
     player->look_state = 3;
+    player->grapple_obj = nullptr;
+    player->grapple_wait = 0;
+    player->unknown_15c = 0;
+    player->move_locked = 0;
     Player_SetHealth(player, float(match_rules.player_health));
     Player_StandAtNewPosition(obj, &spawn.pos, &spawn.rot, 0);
     AnimScriptAdd(obj, 0x60001d4);

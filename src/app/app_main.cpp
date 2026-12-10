@@ -218,6 +218,7 @@
 #include "engine/player_ads.h"
 #include "engine/weapon_wheel.h"
 #include "engine/player_stats.h"
+#include "engine/player_traverse.h"
 #include "engine/effect.h"
 #include "engine/emitter.h"
 #include "engine/explode.h"
@@ -1014,9 +1015,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (ResetMap_IsSoloArena()) {
         const auto& rules = nf::solo_arena::rules();
         using namespace nf::solo_arena;
-        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d\n",
+        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d grapple %d\n",
                      rules.score_limit, rules.player_health, rules.bot_count(), rules.professional,
-                     rules.location_damage, rules.weapon_set);
+                     rules.location_damage, rules.weapon_set, rules.grapple);
         const auto& match = round();
         std::fprintf(f, "arena spawn mode %d points %d player %d\n",
                      int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
@@ -1186,6 +1187,12 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         std::fprintf(f, "hud %s\n", line);
         Mission_Describe(line, sizeof(line));
         std::fprintf(f, "missao %s recomecos %u\n", line, g_mission_port.restarts);
+        if (ResetMap_IsSoloArena()) {
+            std::fprintf(f, "arena grapple owned %u used %u state %u line %u point %.3f %.3f %.3f\n",
+                         unsigned(b->weapons[0x50].have), g_traverse_stats.grapples, unsigned(b->unknown_15c),
+                         unsigned(b->move_locked), double(b->grapple_point.x), double(b->grapple_point.y),
+                         double(b->grapple_point.z));
+        }
         const ANIMOBJ_tag* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(p->sphere_src));
         if (b->gun != nullptr && anim != nullptr) {
             const int8_t w = anim->weapon;

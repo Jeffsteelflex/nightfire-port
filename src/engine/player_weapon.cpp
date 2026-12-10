@@ -381,7 +381,9 @@ void Player_ResetSoloArenaLoadout(obj_tag* obj) {
     Player_InitAmmoWeapons(obj);
     ANIMOBJ_tag* anim = anim_of(obj);
     anim->next_weapon = kWeaponNone;
-    const int16_t starter = Pickup_WeaponForSet(nf::solo_arena::rules().weapon_set, 0);
+    const auto& rules = nf::solo_arena::rules();
+    if (rules.grapple) Player_EquipWeapon(b, 0x50, 0);
+    const int16_t starter = Pickup_WeaponForSet(rules.weapon_set, 0);
     if (starter == 0) return;
     const int16_t weapon = weapon_def(starter)->klass;
     if (weapon <= 0 || weapon >= kWeaponSlots) return;

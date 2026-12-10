@@ -146,6 +146,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Environment: {
             const Entry& choice = respawn_choices_[int(rules.spawn_mode)];
             return {{text(PcText::ArenaRespawn), Respawn, choice.title, choice.description},
+                    {text(PcText::ArenaGrapple), Grapple, toggle(rules.grapple), text(PcText::ArenaGrappleHelp)},
                     {text(PcText::ArenaFixedGuns), Locked, later}};
         }
     }
@@ -230,6 +231,7 @@ void ArenaSetup::adjust(Action action, int direction) {
         case Action::ScoreLimit: rules.score_limit = next_value(kScores, rules.score_limit, direction); break;
         case Action::BotEnabled: rules.bots[bot_slot_].enabled = !rules.bots[bot_slot_].enabled; break;
         case Action::Professional: rules.professional = !rules.professional; break;
+        case Action::Grapple: rules.grapple = !rules.grapple; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
         case Action::WeaponSet: {
             const int count = int(weapon_sets_.size());
