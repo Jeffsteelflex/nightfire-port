@@ -20,6 +20,7 @@ struct Rules {
     bool bot = true;
     bool professional = false;
     bool location_damage = true;
+    int weapon_set = 0;
 };
 
 struct Launch {

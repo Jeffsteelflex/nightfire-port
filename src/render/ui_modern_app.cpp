@@ -3,6 +3,7 @@
 #include "render/ui_modern_app.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cwchar>
@@ -12,6 +13,7 @@
 #include "data/pack_images.h"
 #include "engine/menu_frontend.h"
 #include "engine/menu_modern.h"
+#include "engine/pickup.h"
 #include "engine/txt.h"
 #include "engine/weapon_wheel.h"
 #include "platform/keys.h"
@@ -164,7 +166,14 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
         for (const auto& row : arena_entries_) maps.push_back(entry(row.level, row.name_label, row.description_label, row.image));
         for (const auto& row : arena_scenarios()) scenarios.push_back(entry(row.value, row.name_label, row.description_label, row.image));
         for (const auto& row : arena_characters()) characters.push_back(entry(row.value, row.name_label, row.description_label, row.image));
-        arena_.open(std::move(maps), std::move(scenarios), std::move(characters));
+        // P_MPPLAYERMODS_Handler: rótulos em ordem de linhas da PickupMatrix.
+        constexpr std::array<uint32_t, kPickupSets> names{0x1a0, 0x1a2, 0x1a4, 0x1a6, 0x1a8, 0x24f,
+                                                         0x3db, 0x3dc, 0x3dd, 0x3de, 0x1b2};
+        constexpr std::array<uint32_t, kPickupSets> descriptions{0x1a1, 0x1a3, 0x1a5, 0x1a7, 0x1a9, 0x250,
+                                                                0, 0, 0, 0, 0x1000327};
+        std::vector<ui::ArenaSetup::Entry> weapon_sets;
+        for (uint32_t i = 0; i < names.size(); ++i) weapon_sets.push_back(entry(i, names[i], descriptions[i], 0));
+        arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {

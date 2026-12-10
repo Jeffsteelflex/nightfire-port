@@ -13,6 +13,8 @@ constexpr uint32_t kArena = 1;
 constexpr int kVisibleRows = 8;
 constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
+constexpr float kValueWidth = 204.0f;
+constexpr float kArrowWidth = 54.0f;
 constexpr std::array kHealth{50, 75, 100, 125, 150};
 constexpr std::array kScores{1, 3, 5, 10, 15, 20};
 
@@ -46,10 +48,12 @@ PcText title(ArenaSetup::Page page) {
 
 }  // namespace
 
-void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters) {
+void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
+                      std::vector<Entry> weapon_sets) {
     maps_ = std::move(maps);
     scenarios_ = std::move(scenarios);
     characters_ = std::move(characters);
+    weapon_sets_ = std::move(weapon_sets);
     history_.clear();
     setup_ = {};
     page_ = Page::Players;
@@ -116,10 +120,16 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Rules:
             return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(PcText::ArenaFinishRule)},
                     {text(PcText::ArenaDuration), Locked, later}, {text(PcText::ArenaLives), Locked, later}};
-        case Page::PlayerMods:
-            return {{text(PcText::ArenaFriendlyFire), Locked, later}, {text(PcText::ArenaWeaponSet), Locked, later},
+        case Page::PlayerMods: {
+            Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
+            if (!weapon_sets_.empty()) {
+                const Entry& set = weapon_sets_[rules.weapon_set];
+                weapon_set = {text(PcText::ArenaWeaponSet), WeaponSet, set.title, set.description};
+            }
+            return {{text(PcText::ArenaFriendlyFire), Locked, later}, std::move(weapon_set),
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
+        }
         case Page::Environment:
             return {{text(PcText::ArenaRespawn), Locked, later}, {text(PcText::ArenaFixedGuns), Locked, later}};
     }
@@ -187,6 +197,11 @@ void ArenaSetup::adjust(Action action, int direction) {
         case Action::BotEnabled: rules.bot = !rules.bot; break;
         case Action::Professional: rules.professional = !rules.professional; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
+        case Action::WeaponSet: {
+            const int count = int(weapon_sets_.size());
+            rules.weapon_set = (rules.weapon_set + direction + count) % count;
+            break;
+        }
         default: break;
     }
 }
@@ -223,8 +238,9 @@ solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& 
             if (!row_rect(tokens, i).contains(nav_.mx, nav_.my)) continue;
             focus_ = i;
             if (click) {
-                if (adjustable(list[i].action) && nav_.mx >= row_rect(tokens, i).x1 - 240.0f) {
-                    adjust(list[i].action, nav_.mx < row_rect(tokens, i).x1 - 180.0f ? -1 : 1);
+                const float value_left = row_rect(tokens, i).x1 - kValueWidth - kArrowWidth;
+                if (adjustable(list[i].action) && nav_.mx >= value_left - kArrowWidth) {
+                    adjust(list[i].action, nav_.mx < value_left ? -1 : 1);
                     return {};
                 }
                 return choose(list[i]);
@@ -287,9 +303,10 @@ void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
         draw_row_label(dl, f, row, item.label, state, 18.0f);
         if (adjustable(item.action)) {
             const auto color = focused ? tk.color.accent_hi : tk.color.text_2;
-            dl.text({row.x1 - 240.0f, row.y0, row.x1 - 180.0f, row.y1}, L"‹", tk.type.label, color, Align::Centre);
-            dl.text({row.x1 - 180.0f, row.y0, row.x1 - 60.0f, row.y1}, item.value, tk.type.label, color, Align::Centre);
-            dl.text({row.x1 - 60.0f, row.y0, row.x1, row.y1}, L"›", tk.type.label, color, Align::Centre);
+            const Rect value{row.x1 - kArrowWidth - kValueWidth, row.y0, row.x1 - kArrowWidth, row.y1};
+            dl.text({value.x0 - kArrowWidth, row.y0, value.x0, row.y1}, L"‹", tk.type.label, color, Align::Centre);
+            dl.text(value, item.value, fit_style(f, item.value, tk.type.label, value.w(), 16.0f), color, Align::Centre);
+            dl.text({value.x1, row.y0, row.x1, row.y1}, L"›", tk.type.label, color, Align::Centre);
         } else if (!item.value.empty()) {
             draw_info_value(dl, f, row, item.value, state);
         }
@@ -324,7 +341,7 @@ std::string ArenaSetup::describe() const {
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bot " + std::to_string(setup_.rules.bot) +
            " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
-           std::to_string(setup_.rules.bot_health);
+           std::to_string(setup_.rules.bot_health) + " weapon_set " + std::to_string(setup_.rules.weapon_set);
 }
 
 }  // namespace nf::ui

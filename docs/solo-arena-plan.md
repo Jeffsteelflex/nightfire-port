@@ -15,7 +15,7 @@ The Multiplayer menu opens a picker for the disc’s eight arenas. Skyrail, Fort
 
 ## 0. Explore the arena alone
 
-On the main menu, select **Multiplayer** and choose an arena. The picker uses the map names and order from the disc and appears in both menu styles. Each exploration session starts one human with the campaign’s basic pistol and spare ammunition. Use the campaign controls to fire, aim, reload, and cycle between collected weapons. From the pause menu, restart the current map or quit to the main menu to choose a different one.
+On the main menu, select **Multiplayer** and choose an arena. The picker uses the map names and order from the disc and appears in both menu styles. Each exploration session starts one human with the starting weapon and spare ammunition for the selected weapon set. Use the campaign controls to fire, aim, reload, and cycle between collected weapons. From the pause menu, restart the current map or quit to the main menu to choose a different one.
 
 `--solo-arena <map hash>` is the direct development entry point. Arena exploration uses an in-memory card to keep playtest progress out of the campaign saves.
 
@@ -56,7 +56,9 @@ The armed opponent uses the campaign character controller with each supported ar
 
 The modern setup flow visits local player count, map, scenario, character, health handicap, and match options. Map, scenario, and character entries are loaded from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable also has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment modifiers.
 
-The playable path supports one local player as Bond in Arena. It can launch with one bot or open the map for exploration. The menu applies the player’s health handicap, bot health, score limit, professional mode, and location damage. A restart retains the match settings. Ravine opens for exploration. Additional seats, scenarios, characters, bot slots, and modifiers appear as unavailable while their gameplay is pending.
+The playable path supports one local player as Bond in Arena. It can launch with one bot or open the map for exploration. The menu applies the player’s health handicap, bot health, score limit, professional mode, location damage, and weapon set. Ravine opens for exploration. Additional seats, scenarios, characters, bot slots, and modifiers appear as unavailable while their gameplay is pending.
+
+Under **Player modifiers**, **Weapon set** uses the disc's 11 presets for the player's starting weapon and the map's weapon slots. Random draws five distinct weapons when the round starts or restarts. Respawning uses the same set for the rest of the round.
 
 ## Verification
 

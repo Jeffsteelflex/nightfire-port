@@ -37,12 +37,13 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/trigger.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "engine/weapons.h"
 
-alignas(4) int16_t PickupMatrix[kPickupSets * 5];
+alignas(4) int16_t PickupMatrix[kPickupSets * kPickupSlotsPerSet];
 alignas(4) int16_t UseableGuns[27];
 uint32_t g_pickup_guards = 0;
 
@@ -178,7 +179,7 @@ obj_tag* Pickup_Create(_VECTOR* pos, _VECTOR* rot, MATRIX* m, celglist_tag* glis
         from_matrix = row3(*m);
         pos = &from_matrix;
     }
-    if (uint16_t(kind - kPickupSetFirst) < 5) return Pickup_CreateFromSet(pos, rot, kind);
+    if (uint16_t(kind - kPickupSetFirst) < kPickupSlotsPerSet) return Pickup_CreateFromSet(pos, rot, kind);
     obj_tag* obj = control_create_object(0x40, pos, rot, nullptr);
     if (obj == nullptr) return nullptr;
     if (m != nullptr) Mat_Copy(m, &obj->matrix);
@@ -500,9 +501,8 @@ void Pickup_Handler(obj_tag* obj, PICKUPINFO* info, obj_tag* by) {
 // O conjunto 10 de PickupMatrix: 5 armas diferentes sorteadas de UseableGuns (a primeira só entre as
 // 26 primeiras).
 void Pickup_MakeRandomWeaponSet() {
-    int16_t* set = PickupMatrix + 50;
-    for (int i = 4; i >= 0; --i) set[i] = 0;
-    for (int i = 0; i < 5; ++i) {
+    int16_t* set = PickupMatrix + kRandomPickupSet * kPickupSlotsPerSet;
+    for (int i = 0; i < kPickupSlotsPerSet; ++i) {
         int16_t gun;
         bool repeated;
         do {
@@ -514,13 +514,22 @@ void Pickup_MakeRandomWeaponSet() {
     }
 }
 
+int16_t Pickup_WeaponForSet(int set, int slot) {
+    if (unsigned(set) >= kPickupSets || unsigned(slot) >= kPickupSlotsPerSet) return 0;
+    const int16_t weapon = PickupMatrix[set * kPickupSlotsPerSet + slot];
+    return weapon > 0 && uint32_t(weapon) < kWeaponDataCount ? weapon : 0;
+}
+
 // [decomp] 0x0018f1b0 Pickup_CreateFromSet
 // Tipos 7-11 do multijogador: a arma kind - 7 do conjunto da partida (MPSettings + 0x1b4), pela classe
 // dela, com dois pentes, parada e reaparecendo em 30 s; a 0x1a traz também a munição 0x1b (um pente,
 // modelo 0x020007c4 em meia escala) 10 cm ao lado, e devolve esta.
 obj_tag* Pickup_CreateFromSet(_VECTOR* pos, _VECTOR* rot, uint16_t kind) {
-    const int16_t gun = PickupMatrix[uint16_t(kind - 7) + mp_i16(0x1b4) * 5];
-    const int32_t klass = uint16_t(weapon_def(gun)->klass);
+    const int set = ResetMap_IsSoloArena() ? nf::solo_arena::rules().weapon_set : mp_i16(0x1b4);
+    const int16_t gun = Pickup_WeaponForSet(set, kind - kPickupSetFirst);
+    if (gun == 0) return nullptr;
+    const int16_t klass = weapon_def(gun)->klass;
+    if (klass <= 0 || uint32_t(klass) >= kWeaponDataCount) return nullptr;
     const weapon_definition_tag* d = weapon_def(klass);
     obj_tag* obj = Pickup_Create(pos, rot, nullptr, hashtable_hashcode_to_celglist(weapon_u32(klass, 0x80)), 0,
                                  uint16_t(d->id), uint32_t(int32_t(d->clip) << 1), 0, 0xf5, 1, 3, 0, 0);

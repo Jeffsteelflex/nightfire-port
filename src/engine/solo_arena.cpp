@@ -16,6 +16,7 @@
 #include "engine/object.h"
 #include "engine/parsemap.h"
 #include "engine/pc_text.h"
+#include "engine/pickup.h"
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
@@ -72,7 +73,7 @@ void spawn_bot() {
     level_tag params{};
     params.params[0] = 0x05000007;  // Bond
     params.params[5] = 6;           // Attacker
-    params.params[9] = 2;           // P2K, a pistola inicial do jogador
+    params.params[9] = 2;           // Pistola do bot (Wolfram PP7)
     arena_bot = Drone_Create(&spawn.pos, &spawn.rot, &params);
     if (arena_bot == nullptr) {
         match.respawn[kOpponent] = 60.0f;
@@ -156,7 +157,10 @@ void respawn_player() {
 }
 }  // namespace
 
-void configure(const Rules& settings) { match_rules = settings; }
+void configure(const Rules& settings) {
+    match_rules = settings;
+    match_rules.weapon_set = std::clamp(settings.weapon_set, 0, kPickupSets - 1);
+}
 const Rules& rules() { return match_rules; }
 
 bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
@@ -193,7 +197,11 @@ void MP_Init() {
     bot_enabled = false;
     credited = {};
     arena_bot = nullptr;
-    if (!ResetMap_IsSoloArena()) pending_call("MP_Init");
+    if (!ResetMap_IsSoloArena()) {
+        pending_call("MP_Init");
+    } else if (match_rules.weapon_set == kRandomPickupSet) {
+        Pickup_MakeRandomWeaponSet();
+    }
 }
 
 void MP_Start() {

@@ -1013,8 +1013,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     std::fprintf(f, "%s\n", video.c_str());
     if (ResetMap_IsSoloArena()) {
         const auto& rules = nf::solo_arena::rules();
-        std::fprintf(f, "arena rules score_limit %d player_health %d bot_health %d bot %d professional %d location_damage %d\n",
-                     rules.score_limit, rules.player_health, rules.bot_health, rules.bot, rules.professional, rules.location_damage);
+        std::fprintf(f, "arena rules score_limit %d player_health %d bot_health %d bot %d professional %d location_damage %d weapon_set %d\n",
+                     rules.score_limit, rules.player_health, rules.bot_health, rules.bot, rules.professional,
+                     rules.location_damage, rules.weapon_set);
     }
     if (nf::solo_arena::active()) {
         const auto* target = nf::solo_arena::opponent();
@@ -1277,10 +1278,13 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                      by_type[0xe], by_type[0x10], by_type[0x41], by_type[5]);
         // Itens pegáveis à vista (tipo 0x2f, sem a flag 0x10) e o mais perto do jogador.
         int items = 0;
+        std::array<int, kWeaponDataCount> weapon_pickups{};
         const obj_tag* nearest = nullptr;
         for (const obj_tag* o = DynamicObjList.next; o != nullptr; o = o->next) {
             if (o->type != kPickupObjectType || (o->life & 1) != 0 || (o->flags & 0x10) != 0) continue;
             ++items;
+            const auto* info = static_cast<const PICKUPINFO*>(o->data);
+            if (info->kind == kPickupWeapon && info->item < weapon_pickups.size()) ++weapon_pickups[info->item];
             if (nearest == nullptr || Vec_SqDist3D(&o->sphere, &p->pos) < Vec_SqDist3D(&nearest->sphere, &p->pos)) {
                 nearest = o;
             }
@@ -1293,6 +1297,13 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                          info->item, info->state);
         }
         std::fprintf(f, "\n");
+        if (ResetMap_IsSoloArena()) {
+            std::fprintf(f, "arena weapon pickups");
+            for (size_t i = 0; i < weapon_pickups.size(); ++i) {
+                if (weapon_pickups[i] > 0) std::fprintf(f, " %zu:%d", i, weapon_pickups[i]);
+            }
+            std::fprintf(f, "\n");
+        }
     }
     // Emissores vivos e as listas de partículas (psiDrawParticleList) do último Game_Draw.
     int emitters = 0;

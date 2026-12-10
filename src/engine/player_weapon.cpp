@@ -36,10 +36,12 @@
 #include "engine/input.h"
 #include "engine/modules.h"
 #include "engine/object.h"
+#include "engine/pickup.h"
 #include "engine/player.h"
 #include "engine/player_ads.h"
 #include "engine/player_stats.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "platform/input_bindings.h"
@@ -379,8 +381,14 @@ void Player_ResetSoloArenaLoadout(obj_tag* obj) {
     Player_InitAmmoWeapons(obj);
     ANIMOBJ_tag* anim = anim_of(obj);
     anim->next_weapon = kWeaponNone;
-    const int16_t pistol = int16_t(kUpgraded[kUpHandguns]);
-    if (Player_EquipWeapon(b, pistol, 0x30) != 0) anim->next_weapon = int8_t(pistol);
+    const int16_t starter = Pickup_WeaponForSet(nf::solo_arena::rules().weapon_set, 0);
+    if (starter == 0) return;
+    const int16_t weapon = weapon_def(starter)->klass;
+    if (weapon <= 0 || weapon >= kWeaponSlots) return;
+    if (Player_EquipWeapon(b, weapon, int16_t(weapon_def(weapon)->clip * 2)) != 0) {
+        anim->next_weapon = int8_t(weapon);
+        if (weapon == 0x1a) Player_EquipAmmo(b, 0x1b, weapon_def(0x1b)->clip);
+    }
 }
 
 // [decomp] 0x001a7ef8 Player_InitWeapon
