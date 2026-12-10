@@ -1770,11 +1770,12 @@ Curto e prático, em inglês (vai no zip como `README.txt`). Diz:
 - jogar: a tela de entrada pede o disco na primeira vez, as opções, o Shift; os controles (os do Windows, mais
   Option+Return e Control+Command+F para a tela cheia e Command+Q), o mouse (a captura, a aceleração do sistema e onde
   desligá-la) e os controles de console que funcionam (sem vibração);
+- jogar Arena pelo menu Multiplayer com um jogador local e até quatro bots nos mapas compatíveis;
 - onde ficam as opções, os saves, o registro e as texturas HD;
 - como relatar: o `nightfire.log` (e o `.prev`), o modelo do Mac e a versão do macOS, o que aconteceu; e o "Abrir com o
   Rosetta" do Obter Informações para comparar as duas metades num Mac com Apple Silicon;
-- o que ainda não funciona: as missões de carro, o multijogador, a vibração, o mouse cru, e o que não foi conferido (as
-  GPUs de verdade, o Retina, o ProMotion, outros teclados, controles e caixas de som).
+- o que ainda falta: as missões de carro, o multijogador com mais de um jogador humano, a vibração e o mouse cru.
+  Ainda falta conferir as GPUs de verdade, o Retina, o ProMotion, outros teclados, controles e caixas de som.
 
 ### A CI e a conferência (13/10/2026)
 
@@ -2857,7 +2858,7 @@ do jogo (`src/ui/modern_front.h`, `FrontScreen`; a ponte lê as páginas em `MmF
 | Na tela Modern | No jogo |
 |----------------|---------|
 | o título (a arte do jogo, "Press the START button", o texto legal) | as páginas de idioma, cartão, filmes, "Press START" e a procura do perfil; escolher é o X no rótulo de tela cheia de 0x40000009 (o script dele mostra 0x4000004a), só depois do texto legal |
-| NIGHTFIRE, MULTIPLAYER, CODENAMES | o foco no botão 0x10000002/3/4 e o X (`C_GONIGHTFIRE`, a caixa "not available yet" de `C_GOMULTIPLAYER`, `C_GOCODENAMES`) |
+| NIGHTFIRE, MULTIPLAYER, CODENAMES | o foco no botão 0x10000002/3/4 e o X (`C_GONIGHTFIRE`, `C_GOMULTIPLAYER` abre a configuração de Arena, `C_GOCODENAMES`) |
 | OPTIONS, QUIT GAME (só do port) | a tela de opções embutida; o diálogo de sair (voltar no menu principal também o abre), que fecha o programa |
 | uma linha das rodas (codinomes, dificuldade, missões, menu do codinome) | a roda na posição (`Step`: o 0x49 de cada passo refaz a roda do jogo) e o X no tratador dela |
 | Delete / X do controle num codinome do cartão; Y do controle | o círculo (apagar, com a pergunta do cartão); o quadrado (criar) |
@@ -3272,9 +3273,12 @@ o mouse também: passar por cima e clicar nos botões e nas teclas do teclado da
 (o do meio escolhe, os outros giram até ele) e a roda do mouse para girar a roda em qualquer lugar da página.
 
 Os filmes (as aberturas, o clipe, a demonstração, o fim de jogo e os fundos animados das páginas) tocam: ver "Filmes".
-A opção Multiplayer abre a lista de arenas para exploração solo. Uma missão de carro (o DRIVING.ELF não foi
-portado) é pulada: conta como feita, sem medalha, a seguinte fica liberada e o mapa mostra um aviso. As páginas de
-opções do codinome: ver "Opções do codinome".
+A opção Multiplayer abre a configuração de Arena para um jogador local. Sete mapas aceitam até quatro bots
+configuráveis. Os oito mapas podem ser explorados sem bots, inclusive Ravine. Consulte o
+[guia de Arena](solo-arena-plan.md#multiplayer-setup) para configurar a partida.
+
+Uma missão de carro (o DRIVING.ELF não foi portado) é pulada, conta como feita sem medalha, libera a seguinte e
+mostra um aviso no mapa. As páginas de opções do codinome estão em "Opções do codinome".
 
 ### Dossiê
 
@@ -3344,7 +3348,7 @@ o arrasto). Escolher (Espaço, Enter ou X) confirma a página inteira; Backspace
 |--------|-----------------|
 | Controller Setup | os oito estilos do controle do PS2 (`PlayerSetting::style`) com o desenho do controle e o que cada botão faz no estilo; Tab (o círculo) inverte o eixo Y do controle. Vale para o controle; o teclado e o mouse seguem os atalhos (`[bindings]`, `mouse_invert_y`) |
 | Advanced Options | vibração, mira automática, a mira sempre visível, agachar e mirar alternando ou segurando, troca automática de arma, itens piscando e o HUD sempre visível: valem como no PS2 |
-| Multiplayer Options | o radar, a vantagem de vida e a mira automática do multijogador: só ficam no perfil (o multijogador não foi portado) |
+| Multiplayer Options | o radar, a vantagem de vida e a mira automática ficam no perfil. A Arena usa a preferência de radar e tem um ajuste próprio de vantagem de vida na configuração da partida |
 | AV Options | as legendas valem como no PS2; os volumes da música e dos efeitos (que a barra muda na hora, para ouvir) e o modo do som (mono, estéreo, surround) valem e ficam no perfil e no `nightfire.ini`; a tela dividida e o widescreen só são guardados: o PC desenha na proporção da janela (Hor+); "Restore Defaults", "Credits" e o trailer (que não toca: o vídeo não foi portado) |
 | Screen Adjust | a posição da imagem na TV do PS2: só é guardada; nada se move na janela |
 | Credits | os créditos do jogo (as 578 linhas, tirados do ACTION.ELF na partida) sobem pela tela e voltam sozinhos; no estilo Modern eles abrem pela linha CREDITS do menu principal (a mesma página do jogo, desenhada no tipo do kit) |
@@ -4543,7 +4547,9 @@ numa janela (a anterior: 344,5 e 309,8), com as 38 armas e aparelhos da trapaça
   rígidos já tocam os seus), os bots do multijogador
   (`BOT_soundEffect`, `BOT_handlePain`), a gaussiana da SPU (o port interpola com cúbica) e um teste com fones e caixas
   de verdade (as capturas só medem o WAV).
-- Do menu principal: o multijogador (tratadores nulos), o trailer no estilo Modern e as missões de carro (puladas); as câmeras especiais 5 a 10 (a 4 é desenhada nas cenas com câmera; o 2D de todas entra).
+- Do multijogador, faltam os outros cenários, os ajustes de comportamento dos bots, a tela dividida e o jogo online.
+- Do menu principal, faltam o trailer no estilo Modern e as missões de carro (puladas). Nas câmeras especiais 5 a 10,
+  falta a imagem 3D. A câmera 4 é desenhada nas cenas com câmera e o 2D de todas entra.
 - Lógica de jogo e vídeo.
 - O RTX Remix: só o protótipo de Direct3D 9 (`--renderer d3d9ff`, não testado com o Remix; ver `docs/remix.md`).
 - DLSS/DLAA (a linha está na página de opções, "em breve"), o limite de quadros por segundo (depois da
