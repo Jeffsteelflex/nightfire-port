@@ -1247,11 +1247,12 @@ uint32_t find_opponent_bots(Drone_tag* drone) {
 uint32_t NDrone2_FindOpponent(Drone_tag* drone) {
     if (bots_on()) return find_opponent_bots(drone);
     if (nf::solo_arena::is_bot(drone->obj)) {
+        const int bot = nf::solo_arena::agent_slot(drone->obj);
         obj_tag* nearest = nullptr;
         float distance = std::numeric_limits<float>::infinity();
         for (int slot = 0; slot < nf::solo_arena::kAgentCount; ++slot) {
             obj_tag* other = nf::solo_arena::live_agent(slot);
-            if (other == nullptr || other == drone->obj) continue;
+            if (other == nullptr || !nf::solo_arena::round().opponents(bot, slot)) continue;
             const float candidate = Vec_SqDist3D(&other->pos, &drone->obj->pos);
             if (candidate >= distance) continue;
             nearest = other;

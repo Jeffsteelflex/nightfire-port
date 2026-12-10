@@ -300,6 +300,7 @@ void NDrone2_DealWithObjHit(obj_tag* obj, Drone_tag* d, HITDATA_tag* hit) {
             break;
     }
     obj_tag* shooter = b->from;
+    if (!nf::solo_arena::can_damage(obj, shooter)) return;
     if (shooter != nullptr) {
         // Quem pode ferir: o jogador e as torres (0x36) sempre; outro personagem só de outro lado
         // (inimigos de um lado, aliados e civis do outro); com bots, quem não é do mesmo time.

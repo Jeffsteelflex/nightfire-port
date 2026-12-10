@@ -38,6 +38,7 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/objects.h"
 #include "engine/bullet.h"
 #include "engine/drone.h"
@@ -1521,7 +1522,8 @@ void HUD_CreateMPScorePane(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* crea
     FuckOffSprite3 = 0;
     s[0]->x = int16_t(s[0]->x + 0x18);
     s[0]->y = int16_t(s[0]->y - 3);
-    if (mp_u32(0x18c) == 0 && mp_u32(0x190) == 0 && game != 0x400) {
+    const bool teams = ResetMap_IsSoloArena() ? nf::solo_arena::round().team_game() : mp_u32(0x18c) != 0;
+    if (!teams && mp_u32(0x190) == 0 && game != 0x400) {
         s[3]->priority = -1;
         FuckOffSprite3 = 1;
         s[3]->y = int16_t(s[3]->y - 0x11);
@@ -1544,7 +1546,8 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     sprite* icon_a = sprites[1];
     sprite* icon_b = sprites[2];
     sprite* icon_c = sprites[6];
-    const uint16_t team = rd<uint16_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x20);
+    const uint16_t team = ResetMap_IsSoloArena() ? uint16_t(nf::solo_arena::round().teams[nf::solo_arena::kHuman])
+                                                 : rd<uint16_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x20);
     if (me != nullptr && (me->type == 2 || me->type == 0x11)) return;
     if (FuckOffSprite3 != 0) sprites[3]->priority = -1;
     const char* team_score = MP_GetTeamScore(team);

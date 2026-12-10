@@ -31,7 +31,30 @@ int Rules::bot_count() const {
     return int(std::count_if(bots.begin(), bots.end(), [](const BotSettings& bot) { return bot.enabled; }));
 }
 
+bool Rules::has_opposing_bot() const {
+    return std::any_of(bots.begin(), bots.end(), [](const BotSettings& bot) { return bot.enabled && !bot.teammate; });
+}
+
+Team Rules::team_of(int slot) const {
+    if (!team_game()) return Team::None;
+    return slot == kHuman || bots[slot - kFirstBot].teammate ? player_team : opposing_team(player_team);
+}
+
+const char* team_name(Team team) { return team == Team::MI6 ? "MI6" : "Phoenix"; }
+
+bool Round::opponents(int first, int second) const {
+    return first != second && (!team_game() || teams[first] != teams[second]);
+}
+
+Team Round::winning_team() const {
+    for (int side = 0; side < int(team_scores.size()); ++side) {
+        if (team_scores[side] >= score_limit) return Team(side);
+    }
+    return Team::None;
+}
+
 int Round::winner() const {
+    if (team_game()) return kNoAgent;
     const auto winner = std::find_if(score.begin(), score.end(), [&](int value) { return value >= score_limit; });
     return winner != score.end() ? int(winner - score.begin()) : kNoAgent;
 }
@@ -39,7 +62,11 @@ int Round::winner() const {
 bool Round::eliminate(int victim, int killer) {
     if (unsigned(victim) >= kAgentCount || finished() || respawn[victim] > 0.0f) return false;
     ++deaths[victim];
-    if (killer != victim && unsigned(killer) < kAgentCount) ++score[killer];
+    if (unsigned(killer) < kAgentCount) {
+        const bool enemy = opponents(killer, victim);
+        if (enemy) ++score[killer];
+        if (team_game()) team_scores[int(teams[killer])] += enemy ? 1 : -1;
+    }
     if (finished()) {
         respawn.fill(0.0f);
     } else {
@@ -63,6 +90,7 @@ namespace {
 struct Spawn {
     _VECTOR pos;
     _VECTOR rot;
+    uint16_t group;
 };
 
 Round match;
@@ -97,19 +125,26 @@ void ground_spawns() {
 }
 
 int choose_spawn(int slot) {
-    std::array<obj_tag*, kAgentCount> opponents{};
+    std::array<obj_tag*, kAgentCount> players{};
     for (int i = 0; i < kAgentCount; ++i) {
-        if (i != slot) opponents[i] = live_agent(i);
+        if (i != slot) players[i] = live_agent(i);
     }
+    const Team team = match.teams[slot];
     std::array<int, kMaxSpawnPoints> eligible{};
     uint32_t count = 0;
     float best = -std::numeric_limits<float>::infinity();
     for (int i = 0; i < spawn_count; ++i) {
-        float distance = std::numeric_limits<float>::infinity();
-        for (const obj_tag* other : opponents) {
-            if (other != nullptr) distance = std::min(distance, Vec_SqDist3D(&spawn_points[i].pos, &other->pos));
+        const Spawn& spawn = spawn_points[i];
+        if (team != Team::None && spawn.group != uint16_t(team)) continue;
+        float nearest = std::numeric_limits<float>::infinity();
+        float distance = nearest;
+        for (int other = 0; other < kAgentCount; ++other) {
+            if (players[other] == nullptr) continue;
+            const float separation = Vec_SqDist3D(&spawn.pos, &players[other]->pos);
+            nearest = std::min(nearest, separation);
+            if (match.opponents(slot, other)) distance = std::min(distance, separation);
         }
-        if (distance < kMinSpawnDistanceSq) continue;
+        if (nearest < kMinSpawnDistanceSq) continue;
         float priority = 0.0f;
         if (distance != std::numeric_limits<float>::infinity()) {
             if (match_rules.spawn_mode == SpawnMode::Near) priority = -distance;
@@ -173,7 +208,7 @@ void respawn_player() {
         match.respawn[kHuman] = 60.0f;
         return;
     }
-    Spawn spawn = point >= 0 ? spawn_points[point] : Spawn{g_player_init_call.pos, g_player_init_call.rot};
+    Spawn spawn = point >= 0 ? spawn_points[point] : Spawn{g_player_init_call.pos, g_player_init_call.rot, 0};
     match.spawn_index[kHuman] = point;
     obj->type = 3;
     obj->created = GameState.frame;
@@ -203,10 +238,11 @@ const Rules& rules() { return match_rules; }
 void register_spawn(const _VECTOR& pos, const _VECTOR& rot, uint16_t group) {
     // Arena usa os dois grupos de equipe e os pontos neutros. O grupo 2 é ignorado pelo original.
     if (group == 2 || spawn_count >= kMaxSpawnPoints) return;
-    spawn_points[spawn_count++] = {pos, rot};
+    spawn_points[spawn_count++] = {pos, rot, group};
 }
 
 int spawn_point_count() { return spawn_count; }
+int spawn_group(int index) { return index >= 0 && index < spawn_count ? spawn_points[index].group : -1; }
 
 bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
 
@@ -247,6 +283,13 @@ const char* agent_name(int slot) {
 const Round& round() { return match; }
 bool finished() { return active() && match.finished(); }
 
+bool can_damage(const obj_tag* victim, const obj_tag* attacker) {
+    if (!match.team_game() || match_rules.friendly_fire || victim == attacker) return true;
+    const int target = agent_slot(victim);
+    const int shooter = agent_slot(attacker);
+    return target == kNoAgent || shooter == kNoAgent || match.opponents(shooter, target);
+}
+
 void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
     const int slot = agent_slot(victim);
     if (slot != kNoAgent) killers[slot] = agent_slot(attacker);
@@ -263,9 +306,10 @@ void MP_Init() {
     arena_bots.fill(nullptr);
     if (!ResetMap_IsSoloArena()) {
         pending_call("MP_Init");
-    } else if (match_rules.weapon_set == kRandomPickupSet) {
-        Pickup_MakeRandomWeaponSet();
+        return;
     }
+    for (int slot = 0; slot < kAgentCount; ++slot) match.teams[slot] = match_rules.team_of(slot);
+    if (match_rules.weapon_set == kRandomPickupSet) Pickup_MakeRandomWeaponSet();
 }
 
 void MP_Start() {
@@ -274,8 +318,13 @@ void MP_Start() {
         pending_call("MP_Start");
         return;
     }
-    const bool have_marker = spawn_count != 0;
-    const Spawn fallback = have_marker ? spawn_points.front() : Spawn{};
+    const Team team = match.teams[kHuman];
+    const auto end = spawn_points.begin() + spawn_count;
+    const auto marker = std::find_if(spawn_points.begin(), end, [team](const Spawn& spawn) {
+        return team == Team::None || spawn.group == uint16_t(team);
+    });
+    const bool have_marker = marker != end;
+    const Spawn fallback = have_marker ? *marker : Spawn{};
     ground_spawns();
     const int point = choose_spawn(kHuman);
     if (!have_marker) {
@@ -286,7 +335,7 @@ void MP_Start() {
     Spawn spawn = point >= 0 ? spawn_points[point] : fallback;
     if (Player_Init(kHuman, &spawn.pos, &spawn.rot, &params) == nullptr) return;
     match.spawn_index[kHuman] = point;
-    bot_enabled = spawn_count > 1 && supports_bot();
+    bot_enabled = spawn_count > 1 && (!match.team_game() || match_rules.has_opposing_bot()) && supports_bot();
     if (bot_enabled) {
         for (int i = 0; i < kMaxBots; ++i) {
             if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
@@ -339,7 +388,23 @@ char* MP_GetPlayerScore(uint16_t player) {
     if (player != kHuman) return nullptr;
     char* numbers = Txt_GetStringFromHeap(0);
     if (numbers != nullptr) {
-        std::snprintf(numbers, kStringHeapSize, "\n%d\n%d", round().score[player], round().deaths[player]);
+        const char* format = round().team_game() ? "%d\n%d" : "\n%d\n%d";
+        std::snprintf(numbers, kStringHeapSize, format, round().score[player], round().deaths[player]);
+    }
+    return numbers;
+}
+
+// [decomp] 0x0018b338 MP_GetTeamScore (Team Arena)
+char* MP_GetTeamScore(uint16_t team) {
+    using namespace nf::solo_arena;
+    if (!ResetMap_IsSoloArena()) {
+        pending_call("MP_GetTeamScore");
+        return nullptr;
+    }
+    if (!round().team_game() || team >= round().team_scores.size()) return nullptr;
+    char* numbers = Txt_GetStringFromHeap(0);
+    if (numbers != nullptr) {
+        std::snprintf(numbers, kStringHeapSize, "%d - %d", round().team_scores[team], round().team_scores[1 - team]);
     }
     return numbers;
 }
@@ -361,7 +426,11 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         const auto& row = bot->matrix.m[3];
         RADAROBJ& contact = contacts[count++];
         contact.pos = {row[0], row[1], row[2], row[3]};
-        contact.colour = 0x7f7f7fff;  // Arena: ponto cinza, ícone 0
+        switch (round().teams[slot]) {
+            case Team::Phoenix: contact.colour = 0xd22d35ff; break;
+            case Team::MI6: contact.colour = 0x2d61d2ff; break;
+            case Team::None: contact.colour = 0x7f7f7fff; break;
+        }
     }
     *list = contacts.data();
     return count;

@@ -10,6 +10,9 @@ namespace nf::ui {
 namespace {
 
 using solo_arena::kArenaScenario;
+using solo_arena::kTeamArenaScenario;
+using solo_arena::Team;
+using solo_arena::team_name;
 constexpr int kVisibleRows = 8;
 constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
@@ -33,6 +36,7 @@ PcText title(ArenaSetup::Page page) {
         case Page::Players: return PcText::ArenaPlayers;
         case Page::Map: return PcText::ArenaHeading;
         case Page::Scenario: return PcText::ArenaScenario;
+        case Page::Team: return PcText::ArenaChooseTeam;
         case Page::Character: return PcText::ArenaCharacter;
         case Page::Handicap: return PcText::ArenaHandicap;
         case Page::Options: return PcText::ArenaOptions;
@@ -73,9 +77,12 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
     const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
-            const bool enabled = action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
-            list.push_back({entry.title, enabled ? action : Locked, enabled ? L"" : later,
-                            entry.description, entry.image, entry.id});
+            const bool team_arena = action == Scenario && entry.id == kTeamArenaScenario;
+            const bool enabled = team_arena ? !ravine :
+                                 action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
+            list.push_back({entry.title, enabled ? action : Locked,
+                            enabled ? L"" : (team_arena ? text(PcText::ArenaUnavailable) : later),
+                            team_arena && ravine ? text(PcText::ArenaNoBots) : entry.description, entry.image, entry.id});
         }
         return list;
     };
@@ -91,6 +98,9 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             return choices(maps_, Map, 0);
         case Page::Scenario:
             return choices(scenarios_, Scenario, kArenaScenario);
+        case Page::Team:
+            return {{widen(team_name(Team::MI6)), PlayerTeam, {}, {}, 0, uint32_t(Team::MI6)},
+                    {widen(team_name(Team::Phoenix)), PlayerTeam, {}, {}, 0, uint32_t(Team::Phoenix)}};
         case Page::Character:
             return choices(characters_, Character, 0);
         case Page::BotCharacter:
@@ -104,7 +114,11 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Options: {
             const int count = rules.bot_count();
             const auto bot_count = std::to_wstring(count) + L" / " + std::to_wstring(solo_arena::kMaxBots);
-            return {{text(ravine || count == 0 ? PcText::ArenaExplore : PcText::ArenaStart), Start},
+            const bool waiting_for_opponent = rules.team_game() && !rules.has_opposing_bot();
+            const PcText launch = ravine || (!rules.team_game() && count == 0) ? PcText::ArenaExplore : PcText::ArenaStart;
+            return {{text(launch), waiting_for_opponent ? Locked : Start,
+                     waiting_for_opponent ? text(PcText::ArenaUnavailable) : L"",
+                     waiting_for_opponent ? text(PcText::ArenaNeedsOpponent) : L""},
                     {text(PcText::ArenaBots), ravine ? Locked : Bots, ravine ? L"" : bot_count,
                      ravine ? text(PcText::ArenaNoBots) : L""},
                     {text(PcText::ArenaRules), ravine ? Locked : Rules,
@@ -117,18 +131,24 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             for (uint32_t i = 0; i < rules.bots.size(); ++i) {
                 const auto& bot = rules.bots[i];
                 const Entry& character = bot_character(bot);
+                const auto team = rules.team_game() ? widen(team_name(rules.team_of(int(i) + solo_arena::kFirstBot))) : L"";
                 list.push_back({L"Bot " + std::to_wstring(i + 1), BotSlot, bot.enabled ? character.title : toggle(false),
-                                {}, character.image, i});
+                                team, character.image, i});
             }
             return list;
         }
         case Page::BotSettings: {
             const auto& bot = rules.bots[bot_slot_];
-            return {{text(PcText::ArenaPlaying), BotEnabled, toggle(bot.enabled)},
+            std::vector<Row> list{{text(PcText::ArenaPlaying), BotEnabled, toggle(bot.enabled)},
                     {text(PcText::ArenaHealth), BotHealth, std::to_wstring(bot.health)},
                     {text(PcText::ArenaMoveSpeed), Locked, later}, {text(PcText::ArenaPersonality), Locked, later},
                     {text(PcText::ArenaAggression), Locked, later}, {text(PcText::ArenaAccuracy), Locked, later},
                     {text(PcText::ArenaReaction), Locked, later}, {text(PcText::ArenaRecovery), Locked, later}};
+            if (rules.team_game()) {
+                const Team team = rules.team_of(bot_slot_ + solo_arena::kFirstBot);
+                list.insert(list.begin() + 1, {text(PcText::ArenaBotTeam), BotTeam, widen(team_name(team))});
+            }
+            return list;
         }
         case Page::Rules:
             return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(PcText::ArenaFinishRule)},
@@ -139,7 +159,9 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                 const Entry& set = weapon_sets_[rules.weapon_set];
                 weapon_set = {text(PcText::ArenaWeaponSet), WeaponSet, set.title, set.description};
             }
-            return {{text(PcText::ArenaFriendlyFire), Locked, later}, std::move(weapon_set),
+            return {{text(PcText::ArenaFriendlyFire), rules.team_game() ? FriendlyFire : Locked,
+                     rules.team_game() ? toggle(rules.friendly_fire) : later,
+                     rules.team_game() ? text(PcText::ArenaFriendlyFireHelp) : L""}, std::move(weapon_set),
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
         }
@@ -192,6 +214,14 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         }
         case Scenario:
             setup_.rules.scenario = row.id;
+            if (setup_.rules.team_game()) {
+                go(Page::Team, setup_.rules.player_team == Team::MI6 ? 0 : 1);
+            } else {
+                go(Page::Character);
+            }
+            break;
+        case PlayerTeam:
+            setup_.rules.player_team = Team(row.id);
             go(Page::Character);
             break;
         case Character: go(Page::Handicap); break;
@@ -233,6 +263,8 @@ void ArenaSetup::adjust(Action action, int direction) {
         }
         case Action::ScoreLimit: rules.score_limit = next_value(kScores, rules.score_limit, direction); break;
         case Action::BotEnabled: rules.bots[bot_slot_].enabled = !rules.bots[bot_slot_].enabled; break;
+        case Action::BotTeam: rules.bots[bot_slot_].teammate = !rules.bots[bot_slot_].teammate; break;
+        case Action::FriendlyFire: rules.friendly_fire = !rules.friendly_fire; break;
         case Action::Professional: rules.professional = !rules.professional; break;
         case Action::Grapple: rules.grapple = !rules.grapple; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
@@ -386,7 +418,7 @@ void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
 }
 
 std::string ArenaSetup::describe() const {
-    static const char* const pages[] = {"players", "map", "scenario", "character", "handicap", "options", "bots",
+    static const char* const pages[] = {"players", "map", "scenario", "team", "character", "handicap", "options", "bots",
                                       "bot_character", "bot_settings", "rules", "player_mods", "environment"};
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bots " + std::to_string(setup_.rules.bot_count()) +

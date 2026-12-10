@@ -326,6 +326,11 @@ enum class PcText : uint16_t {
     ArenaLocationHelp,
     ArenaSelect,
     ArenaAdjust,
+    ArenaChooseTeam,
+    ArenaBotTeam,
+    ArenaNeedsOpponent,
+    ArenaUnavailable,
+    ArenaFriendlyFireHelp,
     FeDriving,
     FeMainHeader,  // o menu principal Modern (src/ui/modern_front.h)
     FeQuit,

@@ -55,3 +55,29 @@ TEST(solo_arena_bots_score_independently_against_other_bots) {
     CHECK(match.eliminate(victim, winner));
     CHECK(match.deaths[victim] == 2 && match.winner() == winner);
 }
+
+TEST(team_arena_scores_team_points_and_penalizes_team_kills) {
+    Rules rules;
+    rules.scenario = kTeamArenaScenario;
+    constexpr int ally = kFirstBot + 1;
+    constexpr int enemy = kFirstBot + 2;
+    Round match;
+    match.score_limit = 2;
+    for (int i = 0; i < kAgentCount; ++i) match.teams[i] = rules.team_of(i);
+    CHECK(!match.opponents(kHuman, ally) && match.opponents(ally, enemy));
+    CHECK(match.eliminate(ally, kHuman));
+    CHECK(match.score[kHuman] == 0 && match.team_scores[int(Team::MI6)] == -1 && match.deaths[ally] == 1);
+    CHECK(match.advance(kRespawnTicks) == (1u << ally));
+    CHECK(match.eliminate(ally, ally));
+    CHECK(match.team_scores[int(Team::MI6)] == -2);
+    CHECK(match.eliminate(kHuman, kNoAgent));
+    CHECK(match.team_scores[int(Team::MI6)] == -2);
+    CHECK(match.advance(kRespawnTicks) == ((1u << ally) | (1u << kHuman)));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(match.eliminate(enemy, i % 2 == 0 ? kHuman : ally));
+        if (i < 3) CHECK(match.advance(kRespawnTicks) == (1u << enemy));
+    }
+    CHECK(match.finished() && match.winning_team() == Team::MI6);
+    CHECK(match.score[kHuman] == 2 && match.score[ally] == 2 && match.team_scores[int(Team::MI6)] == 2);
+    CHECK(match.advance(kRespawnTicks) == 0);
+}

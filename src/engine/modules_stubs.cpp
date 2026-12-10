@@ -144,10 +144,6 @@ int32_t Spin_SendMessage(M_SPIN*, uint32_t, int32_t, int32_t) {
 NF_STUB(Spin_Update, (M_MANAGER*, M_PAGE*, M_SPIN*))
 
 // ---- Chamadas do HUD e da missão ainda não portadas (declaradas em modules.h) ----
-char* MP_GetTeamScore(uint16_t) {
-    pending_call("MP_GetTeamScore");
-    return nullptr;
-}
 uint32_t MP_HasEsponage(obj_tag*) {
     pending_call("MP_HasEsponage");
     return 0;

@@ -223,7 +223,7 @@ void Menu_DisplayControllerStyle(uint8_t index, uint32_t style);      // portada
 // engine/sprite.h, txt.h, text.h e font.h.
 struct RADAROBJ;
 char* MP_GetPlayerScore(uint16_t player);                 // arena solo
-char* MP_GetTeamScore(uint16_t team);                      // stub: nulo
+char* MP_GetTeamScore(uint16_t team);                      // Team Arena
 uint32_t MP_GetRadarObjects(obj_tag* obj, RADAROBJ** list);  // arena solo
 uint32_t MP_HasEsponage(obj_tag* obj);                      // stub: 0
 uint32_t MP_HasTeamFlag(obj_tag* obj, uint16_t team);       // stub: 0

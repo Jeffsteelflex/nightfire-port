@@ -264,7 +264,7 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
         if (o == nullptr || (o->life & 1) != 0) continue;
         const float d = Vec_Dist3D(&o->sphere, pos) - o->sphere.w;
         const float k = damage * (1.0f - std::fmax(d, 0.0f) / radius);
-        if (k < 0.0002f) continue;
+        if (k < 0.0002f || !nf::solo_arena::can_damage(o, from)) continue;
         ++g_explode_stats.hit_objects;
         switch (o->type) {
             case 0:

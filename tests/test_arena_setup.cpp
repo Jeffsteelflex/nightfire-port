@@ -48,10 +48,10 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     CHECK(ui.setup.page() == Page::Map);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Scenario);
-    ui.press(nf::key::Down);
+    ui.press(nf::key::Up);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Scenario);
-    ui.press(nf::key::Up);
+    ui.press(nf::key::Down);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Character);
     ui.press(nf::key::Return);
@@ -112,6 +112,9 @@ TEST(arena_setup_ravine_and_back_keep_the_expected_flow) {
     ui.press(nf::key::Down);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Scenario);
+    ui.press(nf::key::Down);
+    ui.press(nf::key::Return);
+    CHECK(ui.setup.page() == Page::Scenario);  // Ravine has no bot navigation.
     ui.press(nf::key::Escape);
     CHECK(ui.setup.page() == Page::Map);
     ui.press(nf::key::Return);
@@ -145,4 +148,52 @@ TEST(arena_setup_enables_an_independent_bot_slot_and_character) {
     CHECK(launch.rules.bots[0].skin == nf::solo_arena::kBondSkin);
     CHECK(launch.rules.bots[3].enabled && launch.rules.bots[3].skin == 0x50000a5);
     CHECK(launch.rules.bots[3].name_label == 0x21b);
+}
+
+TEST(arena_setup_launches_team_arena_with_both_sides) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    using Page = ArenaSetup::Page;
+    SetupInput ui;
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::Team);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::Options);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::BotSettings);
+    ui.press(Down);
+    ui.press(Right);  // The only enabled bot is now on the player's side.
+    for (int page = 0; page < 3; ++page) ui.press(Escape);
+    ui.press(Up);
+    CHECK(ui.press(Return).level == 0 && ui.setup.page() == Page::Options);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Right);  // Enable a second bot.
+    ui.press(Down);
+    ui.press(Right);  // Put it on the opposing side.
+    for (int page = 0; page < 3; ++page) ui.press(Escape);
+    ui.press(Down);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Right);  // Friendly fire.
+    ui.press(Escape);
+    for (int row = 0; row < 3; ++row) ui.press(Up);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.team_game());
+    CHECK(launch.rules.team_of(kHuman) == Team::Phoenix && launch.rules.team_of(kFirstBot) == Team::Phoenix);
+    CHECK(launch.rules.team_of(kFirstBot + 1) == Team::MI6);
+    CHECK(launch.rules.bot_count() == 2 && launch.rules.has_opposing_bot() && launch.rules.friendly_fire);
 }

@@ -1025,6 +1025,12 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                      int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
         std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
                      match.score[kHuman], match.deaths[kHuman], match.winner());
+        if (match.team_game()) {
+            std::fprintf(f, "arena teams phoenix %d mi6 %d winner %d player_team %d spawn_group %d friendly_fire %d\n",
+                         match.team_scores[int(Team::Phoenix)], match.team_scores[int(Team::MI6)],
+                         int(match.winning_team()), int(match.teams[kHuman]), spawn_group(match.spawn_index[kHuman]),
+                         rules.friendly_fire);
+        }
         for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
             const auto& settings = rules.bots[slot - kFirstBot];
             if (!settings.enabled || !active()) continue;
@@ -1038,6 +1044,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                 std::fprintf(f, " live %08x health %.1f target %d pos %.3f %.3f %.3f weapon %d last_shot %u",
                              bot->skin, double(bot->health), agent_slot(bot->opponent), double(obj->pos.x),
                              double(obj->pos.y), double(obj->pos.z), anim != nullptr ? int(anim->weapon) : 0, bot->last_shot);
+            }
+            if (match.team_game()) {
+                std::fprintf(f, " team %d spawn_group %d", int(match.teams[slot]), spawn_group(match.spawn_index[slot]));
             }
             std::fprintf(f, "\n");
         }
@@ -3056,7 +3065,10 @@ int nf_app_main(int argc, wchar_t** argv) {
                 hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
                 const int winner = match.winner();
                 char result[kStringHeapSize];
-                if (winner == nf::solo_arena::kHuman) {
+                if (match.team_game()) {
+                    std::snprintf(result, sizeof(result), PcText_Get(PcText::ArenaAgentWins),
+                                  nf::solo_arena::team_name(match.winning_team()));
+                } else if (winner == nf::solo_arena::kHuman) {
                     std::snprintf(result, sizeof(result), "%s", PcText_Get(PcText::ArenaYouWin));
                 } else {
                     std::snprintf(result, sizeof(result), PcText_Get(PcText::ArenaAgentWins), nf::solo_arena::agent_name(winner));

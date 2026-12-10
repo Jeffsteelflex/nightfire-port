@@ -2071,7 +2071,8 @@ uint32_t Player_DealWithObjHit(obj_tag* obj, BLData* b, HITDATA_tag* hit) {
         }
         special = kind == 5;
     }
-    if (!MP_RegisterBulletHit(b->player, hit->obj, b->health - hit_damage)) return 0;
+    if (!nf::solo_arena::can_damage(obj, shooter) ||
+        !MP_RegisterBulletHit(b->player, hit->obj, b->health - hit_damage)) return 0;
     uint8_t* data = static_cast<uint8_t*>(hit->obj->data);
     if (!Drone_ModPlayerHitDamage(obj, hit)) return 0;
     std::memcpy(&hit_damage, &hit->unknown_08, 4);

@@ -2,7 +2,7 @@
 
 ## Multiplayer setup
 
-From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, select **Arena**, and choose **Bond**. Set your health handicap and select **Continue** to open **Match options**. Arena is currently the playable free-for-all scenario for one local human.
+From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, select **Arena** or **Team Arena**, and choose **Bond**. In Team Arena, select **MI6** or **Phoenix** before choosing your character. Set your health handicap and select **Continue** to open **Match options**.
 
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
@@ -17,6 +17,12 @@ The radar rotates with your view and shows a grey dot for each living opponent w
 During or after a round, press **Esc** to open the pause menu. Choose **Restart Mission** to start a fresh round with the same match settings, or **Quit Mission** to return to the main menu. Press **Enter** on the action and confirm **Yes**. Both actions work with the player alive or dead.
 
 Additional scenarios, human character selection beyond Bond, split-screen, and online play are planned.
+
+## Team Arena
+
+In **AI bots**, enable at least one opponent, then choose each bot's **Team** in its settings. A 2v2 starts with Bot 1 and Bot 3 on the opposing side and Bot 2 on your side when all three are enabled. To change sides for a bot, select its **Team** row. **Friendly fire** is off by default and can be changed in **Player modifiers**.
+
+Teams score one point per opponent eliminated. A team kill or self-inflicted death costs the team one point. A death without an attacker awards no point. The first team to the score limit wins. The HUD shows your team's score first, followed by the opposing score and your own kills and deaths. Radar shows MI6 in blue and Phoenix in red. Initial spawns and respawns use points assigned to each player's team.
 
 ## Developer notes
 

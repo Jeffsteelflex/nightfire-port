@@ -20,7 +20,7 @@ public:
         uint32_t name_label = 0;
     };
 
-    enum class Page { Players, Map, Scenario, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
+    enum class Page { Players, Map, Scenario, Team, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
                       Rules, PlayerMods, Environment };
 
     using RespawnChoices = std::array<Entry, solo_arena::kSpawnModeCount>;
@@ -36,8 +36,8 @@ public:
     std::string describe() const;
 
 private:
-    enum class Action { Locked, Next, Map, Scenario, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
-                        Environment, Start, PlayerHealth, BotEnabled, BotHealth, ScoreLimit, Professional,
+    enum class Action { Locked, Next, Map, Scenario, PlayerTeam, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
+                        Environment, Start, PlayerHealth, BotEnabled, BotHealth, BotTeam, ScoreLimit, FriendlyFire, Professional,
                         LocationDamage, WeaponSet, Respawn, Grapple };
     struct Row {
         std::wstring label;
