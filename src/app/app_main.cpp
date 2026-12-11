@@ -212,6 +212,7 @@
 #include "engine/pickup.h"
 #include "engine/player.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_flags.h"
 #include "engine/player_weapon.h"
 #include "engine/copter.h"
 #include "engine/bullet.h"
@@ -1025,6 +1026,14 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                      int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
         std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
                      match.score[kHuman], match.deaths[kHuman], match.winner());
+        if (rules.capture_the_flag()) {
+            for (Team team : {Team::Phoenix, Team::MI6}) {
+                if (const obj_tag* flag = ctf::flag_object(team)) {
+                    std::fprintf(f, "arena flag %u carrier %d pos %.3f %.3f %.3f\n", unsigned(team),
+                                 ctf::flag_carrier(team), flag->pos.x, flag->pos.y, flag->pos.z);
+                }
+            }
+        }
         if (match.team_game()) {
             std::fprintf(f, "arena teams phoenix %d mi6 %d winner %d player_team %d spawn_group %d friendly_fire %d\n",
                          match.team_scores[int(Team::Phoenix)], match.team_scores[int(Team::MI6)],

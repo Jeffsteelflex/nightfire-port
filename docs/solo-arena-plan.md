@@ -2,12 +2,12 @@
 
 ## Multiplayer setup
 
-From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, select **Arena** or **Team Arena**, and choose **Bond**. In Team Arena, select **MI6** or **Phoenix** before choosing your character. Set your health handicap and select **Continue** to open **Match options**.
+From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, select **Arena**, **Team Arena**, or **Capture the Flag**, and choose **Bond**. In the team scenarios, select **MI6** or **Phoenix** before choosing your character. Set your health handicap and select **Continue** to open **Match options**.
 
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
 - **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Return to **Match options** and choose **Start match**. Bot personalities, movement speed, and other behavior settings are planned.
-- **Game rules**. Set the score limit. Each credited elimination earns a point.
+- **Game rules**. Set the score limit. Eliminations score in Arena and Team Arena, and captures score in Capture the Flag.
 - **Player modifiers**. Choose from 11 weapon presets and toggle professional mode or location damage. Weapon sets control the player's starting weapon and the map's weapon slots. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns.
 - **Environment**. Choose **Random** (the default), **Near**, or **Far** under **Respawn**. Players and bots use the map's spawn positions and facing directions when entering or respawning. **Near** favors the spawn closest to a living opponent. **Far** favors the spawn whose closest living opponent is farthest away. With no living opponent, the game picks a point at random.
 - **Fixed Gun Emplacements**. Turn this on to add mounted guns where the map has placements. Approach a gun and press Action to mount it. Aim and fire with your normal controls, then press Action to dismount.
@@ -20,7 +20,7 @@ The radar rotates with your view and shows a grey dot for each living opponent w
 
 During or after a round, press **Esc** to open the pause menu. Choose **Restart Mission** to start a fresh round with the same match settings, or **Quit Mission** to return to the main menu. Press **Enter** on the action and confirm **Yes**. Both actions work with the player alive or dead.
 
-Additional scenarios, human character selection beyond Bond, split-screen, and online play are planned.
+Other scenarios, human character selection beyond Bond, split-screen, and online play are planned.
 
 ## Team Arena
 
@@ -28,13 +28,19 @@ In **AI bots**, enable at least one opponent, then choose each bot's **Team** in
 
 Teams score one point per opponent eliminated. A team kill or self-inflicted death costs the team one point. A death without an attacker awards no point. The first team to the score limit wins. The HUD shows your team's score first, followed by the opposing score and your own kills and deaths. Radar shows MI6 in blue and Phoenix in red. Initial spawns and respawns use points assigned to each player's team.
 
+## Capture the Flag
+
+Select **Capture the Flag** and choose your team. Walk into the enemy flag to pick it up and carry it to your base to score, even if your own flag is away. If a carrier dies, the flag drops where they fell. Touch your dropped flag to return it to base. A dropped flag returns after 30 seconds. The first team to reach the score limit wins.
+
+The HUD displays team captures and personal kills and deaths. Radar shows flag locations, and the flag icon appears when you carry the enemy flag. Bots attempt to steal and capture flags, return dropped flags, and fight nearby opponents. Capture the Flag is available on the seven maps that support bots.
+
 ## Developer notes
 
 `--solo-arena <map hash>` opens an arena directly for development. Arena sessions use an in-memory card to keep playtest progress out of campaign saves. Map, scenario, and character entries come from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment options. Its team HUD displays both teams' scenario scores above the individual kill and death counters.
 
 ## Objective markers
 
-The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. The port filters the render-only placeholders at the same point. Flags and bases belong to Capture the Flag, dishes to Uplink, delivery terminals to Industrial Espionage, and the scoring zone to both King of the Hill modes.
+The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. Capture the Flag creates its flags and bases from these records as touch objectives. The other scenario markers are filtered as render-only placeholders. Dishes belong to Uplink, delivery terminals to Industrial Espionage, and the scoring zone to both King of the Hill modes.
 
 The disc's Demolition and Protection targets, Industrial Espionage disc locations, and GoldenEye components are candidates. The PS2 match-start logic chooses from the relevant candidates. Keep them out of the placeholder pass so the map does not display every potential location.
 

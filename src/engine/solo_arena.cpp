@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "engine/anim.h"
+#include "engine/arena_flags.h"
 #include "engine/build.h"
 #include "engine/drone.h"
 #include "engine/game.h"
@@ -65,13 +66,20 @@ bool Round::eliminate(int victim, int killer) {
     if (unsigned(killer) < kAgentCount) {
         const bool enemy = opponents(killer, victim);
         if (enemy) ++score[killer];
-        if (team_game()) team_scores[int(teams[killer])] += enemy ? 1 : -1;
+        if (team_game() && !capture_the_flag) team_scores[int(teams[killer])] += enemy ? 1 : -1;
     }
     if (finished()) {
         respawn.fill(0.0f);
     } else {
         respawn[victim] = kRespawnTicks;
     }
+    return true;
+}
+
+bool Round::capture(int carrier) {
+    if (!capture_the_flag || finished() || unsigned(carrier) >= kAgentCount || teams[carrier] == Team::None) return false;
+    ++team_scores[int(teams[carrier])];
+    if (finished()) respawn.fill(0.0f);
     return true;
 }
 
@@ -193,6 +201,7 @@ void spawn_bot(int slot) {
 void record_death(int victim) {
     const bool eliminated = match.eliminate(victim, killers[victim]);
     killers[victim] = kNoAgent;
+    if (eliminated) ctf::drop_carried_flag(victim, victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot]);
     if (!eliminated || victim == kHuman) return;
     char* message = Txt_GetStringFromHeap(0);
     if (message == nullptr) return;
@@ -258,8 +267,8 @@ bool is_bot(const obj_tag* obj) { return agent_slot(obj) >= kFirstBot; }
 void bot_removed(const obj_tag* obj) {
     const int slot = agent_slot(obj);
     if (slot < kFirstBot) return;
-    arena_bots[slot - kFirstBot] = nullptr;
     if (match.respawn[slot] == 0.0f) record_death(slot);
+    arena_bots[slot - kFirstBot] = nullptr;
 }
 
 obj_tag* live_agent(int slot) {
@@ -301,6 +310,8 @@ void MP_Init() {
     match = {};
     spawn_count = 0;
     match.score_limit = match_rules.score_limit;
+    match.capture_the_flag = match_rules.capture_the_flag();
+    ctf::reset();
     bot_enabled = false;
     killers.fill(kNoAgent);
     arena_bots.fill(nullptr);
@@ -356,6 +367,7 @@ void MP_Update() {
             record_death(slot);
         }
     }
+    ctf::update(match, FRAME_RATE_MUL);
     const unsigned due = match.advance(FRAME_RATE_MUL);
     if ((due & (1u << kHuman)) != 0) respawn_player();
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
@@ -418,7 +430,7 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         return 0;
     }
     if (observer == nullptr) return 0;
-    static std::array<RADAROBJ, kMaxBots> contacts{};
+    static std::array<RADAROBJ, kMaxBots + 2> contacts{};
     uint32_t count = 0;
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
         const obj_tag* bot = live_agent(slot);
@@ -430,6 +442,14 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
             case Team::Phoenix: contact.colour = 0xd22d35ff; break;
             case Team::MI6: contact.colour = 0x2d61d2ff; break;
             case Team::None: contact.colour = 0x7f7f7fff; break;
+        }
+    }
+    if (rules().capture_the_flag()) {
+        constexpr uint16_t flag_icon = 1;
+        for (Team team : {Team::Phoenix, Team::MI6}) {
+            if (const obj_tag* flag = ctf::flag_object(team)) {
+                contacts[count++] = {flag->pos, team == Team::Phoenix ? 0xd22d35ffu : 0x2d61d2ffu, flag_icon};
+            }
         }
     }
     *list = contacts.data();

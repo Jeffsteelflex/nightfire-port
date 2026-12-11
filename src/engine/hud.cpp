@@ -16,6 +16,7 @@
 #include "engine/hud.h"
 
 #include "engine/mini_vehicle.h"
+#include "engine/arena_flags.h"
 
 #include <cmath>
 #include <cstdio>
@@ -1578,7 +1579,8 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     icon_a->priority = -1;
     icon_b->priority = -1;
     icon_c->priority = -1;
-    const uint32_t game = mp_u32(0x1a4);
+    const bool solo = ResetMap_IsSoloArena();
+    const uint32_t game = solo ? nf::solo_arena::rules().scenario : mp_u32(0x1a4);
     const auto assassin_icons = [&]() {
         if (MP_IsAssasin(me)) {
             icon_a->priority = 0x1e;
@@ -1601,7 +1603,12 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             return;
         }
         if (game != 0x20000004) return;
-        if (MP_HasTeamFlag(me, team == 0 ? 1 : 0) == 0) return;
+        if (solo) {
+            using namespace nf::solo_arena;
+            if (ctf::flag_carrier(opposing_team(Team(team))) != kHuman) return;
+        } else if (MP_HasTeamFlag(me, team == 0 ? 1 : 0) == 0) {
+            return;
+        }
         icon_a->priority = 0x1e;
         hashtable_set_sprite(icon_a, 0x3000182);
         icon_a->colour = team == 0 ? 0x0040ffffu : 0xff0000ffu;
@@ -1705,7 +1712,7 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             d->vh = d->h;
             d->colour = r->colour;
             d->priority = 0x1c;
-        } while (k < objects && used < pane->create->extra);
+        } while (k < objects && used < max_dots);
     }
     while (used < max_dots) {
         sprite* dot = dots[used++];

@@ -12,6 +12,7 @@
 
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_flags.h"
 
 #include <cmath>
 #include <cstring>
@@ -913,7 +914,7 @@ uint32_t NDrone2_ControlSTANDARD(DCVars_tag* dcv) {
     if (1.0f < d->alert) d->alert = 1.0f;
     if (d->alert_base < d->alert && d->alert < 1.0f) d->alert = d->alert - 1.0f / (FRAME_RATE * 50.0f);
     if (d->alert < d->alert_base) d->alert = d->alert_base;
-    Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
+    if (!nf::solo_arena::ctf::steer_bot(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
     if (dcv->drone->sound != 0 && Sound_IsFinnished(dcv->drone->sound) != 0) dcv->drone->sound = 0;
     Drone_tag* dd = dcv->drone;
     if (dd->face_playing != 0) {

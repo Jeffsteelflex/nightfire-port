@@ -15,6 +15,7 @@ constexpr int kAgentCount = kMaxBots + 1;
 constexpr int kNoAgent = -1;
 constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kTeamArenaScenario = 0x20000002;
+constexpr uint32_t kCaptureTheFlagScenario = 0x20000004;
 constexpr uint32_t kBondSkin = 0x05000089;
 constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
@@ -57,7 +58,8 @@ struct Rules {
 
     int bot_count() const;
     bool has_opposing_bot() const;
-    bool team_game() const { return scenario == kTeamArenaScenario; }
+    bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
+    bool team_game() const { return scenario == kTeamArenaScenario || capture_the_flag(); }
     Team team_of(int slot) const;
 };
 
@@ -82,6 +84,7 @@ struct Round {
 
     std::array<Team, kAgentCount> teams{Team::None, Team::None, Team::None, Team::None, Team::None};
     std::array<int, 2> team_scores{};
+    bool capture_the_flag = false;
 
     bool team_game() const { return teams[kHuman] != Team::None; }
     bool opponents(int first, int second) const;
@@ -89,6 +92,7 @@ struct Round {
     Team winning_team() const;
     bool finished() const { return team_game() ? winning_team() != Team::None : winner() != kNoAgent; }
     bool eliminate(int victim, int killer);
+    bool capture(int carrier);
     unsigned advance(float ticks);
 };
 

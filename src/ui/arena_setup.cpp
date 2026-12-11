@@ -10,6 +10,7 @@ namespace nf::ui {
 namespace {
 
 using solo_arena::kArenaScenario;
+using solo_arena::kCaptureTheFlagScenario;
 using solo_arena::kTeamArenaScenario;
 using solo_arena::Team;
 using solo_arena::team_name;
@@ -79,12 +80,13 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
     const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
-            const bool team_arena = action == Scenario && entry.id == kTeamArenaScenario;
-            const bool enabled = team_arena ? !ravine :
+            const bool team_scenario = action == Scenario &&
+                                       (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario);
+            const bool enabled = team_scenario ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
             list.push_back({entry.title, enabled ? action : Locked,
-                            enabled ? L"" : (team_arena ? text(PcText::ArenaUnavailable) : later),
-                            team_arena && ravine ? text(PcText::ArenaNoBots) : entry.description, entry.image, entry.id});
+                            enabled ? L"" : (team_scenario ? text(PcText::ArenaUnavailable) : later),
+                            team_scenario && ravine ? text(PcText::ArenaNoBots) : entry.description, entry.image, entry.id});
         }
         return list;
     };
@@ -153,7 +155,8 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             return list;
         }
         case Page::Rules:
-            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(PcText::ArenaFinishRule)},
+            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit),
+                     text(rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule)},
                     {text(PcText::ArenaDuration), Locked, later}, {text(PcText::ArenaLives), Locked, later}};
         case Page::PlayerMods: {
             Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
@@ -161,9 +164,11 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                 const Entry& set = weapon_sets_[rules.weapon_set];
                 weapon_set = {text(PcText::ArenaWeaponSet), WeaponSet, set.title, set.description};
             }
+            const PcText friendly_fire_help = rules.capture_the_flag() ? PcText::ArenaCaptureFriendlyFireHelp
+                                                                       : PcText::ArenaFriendlyFireHelp;
             return {{text(PcText::ArenaFriendlyFire), rules.team_game() ? FriendlyFire : Locked,
                      rules.team_game() ? toggle(rules.friendly_fire) : later,
-                     rules.team_game() ? text(PcText::ArenaFriendlyFireHelp) : L""}, std::move(weapon_set),
+                     rules.team_game() ? text(friendly_fire_help) : L""}, std::move(weapon_set),
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
         }

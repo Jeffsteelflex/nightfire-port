@@ -16,6 +16,7 @@
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/emitter.h"
+#include "engine/arena_flags.h"
 #include "engine/gunimp.h"
 #include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
@@ -55,9 +56,6 @@ bool multiplayer() {
 // Os pontos candidatos são guardados para o sorteio em MP_Start.
 bool show_objective_placeholder(uint32_t marker, uint32_t scenario) {
     switch (marker) {
-        case 0:  // bandeira
-        case 1:  // base da bandeira
-            return scenario == 0x20000004;
         case 2:  // antena Uplink
             return scenario == 0x60000008;
         case 4:  // terminal de espionagem
@@ -191,9 +189,13 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             }
             break;
         case 0x26:
-            if (main_map && multiplayer() && ResetMap_IsSoloArena() &&
-                show_objective_placeholder(level->params[0], nf::solo_arena::rules().scenario)) {
-                pending("MP_RegisterMPObject");
+            if (main_map && multiplayer() && ResetMap_IsSoloArena()) {
+                const auto& rules = nf::solo_arena::rules();
+                if (rules.capture_the_flag()) {
+                    nf::solo_arena::ctf::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
+                } else if (show_objective_placeholder(level->params[0], rules.scenario)) {
+                    pending("MP_RegisterMPObject");
+                }
             }
             break;
         case 0x27: if (main_map) GT_Create(&pos, &rot, nullptr, level, glist, nullptr); break;

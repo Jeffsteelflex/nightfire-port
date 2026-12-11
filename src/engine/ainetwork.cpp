@@ -1198,7 +1198,7 @@ bool route_still_valid(const AIRoute_tag* route, const obj_tag* target) {
     if (nf::solo_arena::is_bot(route->owner)) {
         // Drone targets use a position-only goal. Keep the route until its opponent changes or moves two metres.
         if (target == nullptr || target != route->target_obj) return false;
-        if (nf::solo_arena::is_bot(target) && Vec_SqDist3D(&target->pos, &t->pos.pos) >= 4.0f) return false;
+        if (target != NDrone2_Player() && Vec_SqDist3D(&target->pos, &t->pos.pos) >= 4.0f) return false;
     } else if (!mp_any_target() && target != t->obj) {
         return false;
     }

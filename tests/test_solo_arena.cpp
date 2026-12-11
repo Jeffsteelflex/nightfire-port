@@ -81,3 +81,23 @@ TEST(team_arena_scores_team_points_and_penalizes_team_kills) {
     CHECK(match.score[kHuman] == 2 && match.score[ally] == 2 && match.team_scores[int(Team::MI6)] == 2);
     CHECK(match.advance(kRespawnTicks) == 0);
 }
+
+TEST(capture_the_flag_uses_captures_to_win_and_keeps_personal_kills) {
+    Rules rules;
+    rules.scenario = kCaptureTheFlagScenario;
+    Round match;
+    match.capture_the_flag = rules.capture_the_flag();
+    match.score_limit = 2;
+    for (int i = 0; i < kAgentCount; ++i) match.teams[i] = rules.team_of(i);
+    CHECK(!match.capture(kNoAgent));
+    CHECK(match.eliminate(kFirstBot, kHuman));
+    CHECK(match.score[kHuman] == 1 && match.deaths[kFirstBot] == 1);
+    CHECK(match.team_scores[int(Team::MI6)] == 0);
+    CHECK(match.capture(kHuman));
+    CHECK(match.capture(kFirstBot));
+    CHECK(!match.finished());
+    CHECK(match.capture(kHuman));
+    CHECK(match.winning_team() == Team::MI6);
+    CHECK(match.team_scores[int(Team::Phoenix)] == 1 && match.score[kHuman] == 1);
+    CHECK(!match.capture(kFirstBot) && match.advance(kRespawnTicks) == 0);
+}
