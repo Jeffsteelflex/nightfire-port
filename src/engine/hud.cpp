@@ -239,6 +239,7 @@ void HUD_CreateDefault(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* create, 
 // de jogo (criação e uma atualização), depois desliga as panes especiais (HUD_Reset).
 void HUD_Init(BLData* b, obj_tag* obj) {
     if (obj != nullptr && (obj->type == 2 || obj->type == 0x11)) return;
+    const ViewRandomScope random;
     auto* hud = static_cast<HUDINFO_tag*>(Mem_Malloc(sizeof(HUDINFO_tag), kHudTag, 0));
     b->hud = hud;
     if (hud == nullptr) return;
@@ -275,6 +276,7 @@ void HUD_Init(BLData* b, obj_tag* obj) {
 // descrição; desligada: escondidos), com a atualização de cada uma.
 void HUD_Update(BLData* b, obj_tag* obj) {
     if (b == nullptr || b->hud == nullptr || obj == nullptr) return;
+    const ViewRandomScope random;
     HUDINFO_tag* hud = hud_of(b);
     HUD_UpdateCrossHair(b, hud->crosshair);
     HUD_MonitorNightSight(b);
@@ -1558,7 +1560,7 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     sprite* icon_a = sprites[1];
     sprite* icon_b = sprites[2];
     sprite* icon_c = sprites[6];
-    const uint16_t team = ResetMap_IsSoloArena() ? uint16_t(nf::solo_arena::round().teams[nf::solo_arena::kHuman])
+    const uint16_t team = ResetMap_IsSoloArena() ? uint16_t(nf::solo_arena::round().teams[b->player])
                                                  : rd<uint16_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x20);
     if (me != nullptr && (me->type == 2 || me->type == 0x11)) return;
     if (FuckOffSprite3 != 0) sprites[3]->priority = -1;
@@ -1608,7 +1610,7 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
         if (game != 0x20000004) return;
         if (solo) {
             using namespace nf::solo_arena;
-            if (ctf::flag_carrier(opposing_team(Team(team))) != kHuman) return;
+            if (team >= uint16_t(Team::None) || ctf::flag_carrier(opposing_team(Team(team))) != b->player) return;
         } else if (MP_HasTeamFlag(me, team == 0 ? 1 : 0) == 0) {
             return;
         }

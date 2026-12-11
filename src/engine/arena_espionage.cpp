@@ -46,7 +46,7 @@ void notice(PcText label, uint32_t sound, const char* name = nullptr) {
         const char* format = PcText_Get(label);
         if (name != nullptr) std::snprintf(message, kStringHeapSize, format, name);
         else std::snprintf(message, kStringHeapSize, "%s", format);
-        Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+        Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
     }
     Sound_Play(sound, 100.0f, 0, 0);
 }
@@ -68,7 +68,7 @@ void respawn_disc() {
 
 void grant_weapon(int slot, obj_tag* agent) {
     const int set = rules().weapon_set;
-    if (slot != kHuman) {
+    if (bot_slot(slot)) {
         bots::grant_set_weapon(slot, set);
         return;
     }
@@ -79,7 +79,7 @@ void grant_weapon(int slot, obj_tag* agent) {
         const int16_t weapon = weapon_def(item)->klass;
         if (weapon <= 0 || weapon >= kWeaponSlots || player->weapons[weapon].have != 0) continue;
         if (Player_EquipWeapon(player, weapon, 999) == 0) continue;
-        notice(PcText::ArenaEspionageReward, 0xf5);
+        if (slot == local_human()) notice(PcText::ArenaEspionageReward, 0xf5);
         return;
     }
 }

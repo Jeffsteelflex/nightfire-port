@@ -95,6 +95,7 @@ uint32_t GameFlow_Depth() { return StackIndex; }
 // Com um jogador (player >= 0), o pausado dele em MPGame; com -1, GameState.paused fora do
 // multijogador ou todos os jogadores pausados dentro dele.
 bool GS_IsPaused(int16_t player) {
+    if (player == -1 && ResetMap_IsSoloArena()) return GameState.paused != 0;
     if (player != -1) return MPGame[player * 0x30] != 0;
     uint32_t mp, players;
     std::memcpy(&mp, MPSettings + 0x180, 4);

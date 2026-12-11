@@ -93,7 +93,7 @@ private:
     static bool adjustable(Action action);
     void adjust(Action action, int direction);
     const Entry* selected_map() const;
-    const Entry& bot_character(const solo_arena::BotSettings& settings) const;
+    const Entry& bot_character(const solo_arena::ParticipantConfig& settings) const;
 
     std::vector<Entry> maps_, scenarios_, characters_, weapon_sets_;
     RespawnChoices respawn_choices_{};

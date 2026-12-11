@@ -20,7 +20,7 @@ std::wstring text(PcText label) { return widen(PcText_Utf8(label)); }
 std::wstring outcome(const solo_arena::RoundResult& result) {
     using namespace solo_arena;
     if (result.draw()) return text(PcText::ArenaDraw);
-    if (result.winner == kHuman) return text(PcText::ArenaYouWin);
+    if (result.winner == local_human()) return text(PcText::ArenaYouWin);
     const char* name = result.team == Team::None ? agent_name(result.winner) : team_name(result.team);
     std::array<char, 160> message{};
     std::snprintf(message.data(), message.size(), PcText_Get(PcText::ArenaAgentWins), name);
@@ -120,8 +120,8 @@ void ArenaResults::draw(DrawList& list, const Frame& frame) const {
     const float deaths_x = left + width * 0.70f;
     const float points_x = left + width * 0.84f;
     const auto cell = [&](float x0, float x1, float y, const std::wstring& value, const TextStyle& style, Color color,
-                          Align align) {
-        list.text({x0, y, x1, y + 54.0f}, value, fit_style(frame, value, style, x1 - x0 - 8.0f, 17.0f), color, align);
+                          Align align, float height = 54.0f) {
+        list.text({x0, y, x1, y + height}, value, fit_style(frame, value, style, x1 - x0 - 8.0f, 17.0f), color, align);
     };
     cell(left, kills_x, 416.0f, text(PcText::ArenaPlayer), tk.type.header, tk.color.text_2, Align::Left);
     cell(kills_x, deaths_x, 416.0f, text(PcText::ArenaKills), tk.type.header, tk.color.text_2, Align::Centre);
@@ -138,19 +138,23 @@ void ArenaResults::draw(DrawList& list, const Frame& frame) const {
         const int second = round.standing_score(b);
         return first != second ? first > second : a < b;
     });
+    const float row_height = count > 5 ? 40.0f : 58.0f;
     for (int i = 0; i < count; ++i) {
         const int slot = order[i];
-        const float y = 477.0f + i * 58.0f;
-        const auto color = slot == kHuman ? tk.color.accent_hi : tk.color.text;
-        const std::wstring controller = slot == kHuman ? text(PcText::ArenaYou) : L"Bot " + std::to_wstring(slot);
+        const float y = 477.0f + i * row_height;
+        const auto color = slot == local_human() ? tk.color.accent_hi : tk.color.text;
+        const bool bot = round.kind(slot) == ParticipantKind::Bot;
+        const std::wstring controller = slot == local_human() ? text(PcText::ArenaYou) :
+                                        bot ? L"Bot " + std::to_wstring(bot_index(slot) + 1) :
+                                              text(PcText::ArenaPlayer) + L" " + std::to_wstring(slot + 1);
         std::wstring name = widen(agent_name(slot)) + L" (" + controller + L")";
         if (round.team_game()) name += L" · " + widen(team_name(round.teams[slot]));
         draw_hairline(list, frame, left, right, y, 0.7f);
-        cell(left, kills_x, y, name, tk.type.label, color, Align::Left);
-        cell(kills_x, deaths_x, y, std::to_wstring(round.score[slot]), tk.type.label, color, Align::Centre);
-        cell(deaths_x, points_x, y, std::to_wstring(round.deaths[slot]), tk.type.label, color, Align::Centre);
+        cell(left, kills_x, y, name, tk.type.label, color, Align::Left, row_height);
+        cell(kills_x, deaths_x, y, std::to_wstring(round.score[slot]), tk.type.label, color, Align::Centre, row_height);
+        cell(deaths_x, points_x, y, std::to_wstring(round.deaths[slot]), tk.type.label, color, Align::Centre, row_height);
         if (objective) cell(points_x, right, y, std::to_wstring(round.standing_score(slot)), tk.type.label, color,
-                            Align::Centre);
+                            Align::Centre, row_height);
     }
     for (int i = 0; i < int(kActions.size()); ++i) {
         const Rect row = button(frame.cv, i);
@@ -173,8 +177,8 @@ void draw_arena_status(DrawList& list, const Canvas& canvas, const Tokens& tk, c
     }
     if (round.top_agent()) {
         if (!label.empty()) label += L"  ·  ";
-        label += round.eliminated(solo_arena::kHuman) ? text(PcText::ArenaEliminated) :
-                  text(PcText::ArenaLivesLeft) + L"  " + std::to_wstring(round.lives_left(solo_arena::kHuman));
+        label += round.eliminated(solo_arena::local_human()) ? text(PcText::ArenaEliminated) :
+                  text(PcText::ArenaLivesLeft) + L"  " + std::to_wstring(round.lives_left(solo_arena::local_human()));
     }
     if (round.assault_game()) {
         if (!label.empty()) label += L"  ·  ";
@@ -182,10 +186,10 @@ void draw_arena_status(DrawList& list, const Canvas& canvas, const Tokens& tk, c
         std::snprintf(health, sizeof(health), PcText_Get(PcText::ArenaTargetHealth), solo_arena::assault::target_percent());
         label += widen(health);
     }
-    if (round.assassination_game() && (round.assassin == solo_arena::kHuman || round.target == solo_arena::kHuman)) {
+    if (round.assassination_game() && (round.assassin == solo_arena::local_human() || round.target == solo_arena::local_human())) {
         if (!label.empty()) label += L"  ·  ";
         char name[120];
-        const bool assassin = round.assassin == solo_arena::kHuman;
+        const bool assassin = round.assassin == solo_arena::local_human();
         std::snprintf(name, sizeof(name), PcText_Get(assassin ? PcText::ArenaAssassinRole : PcText::ArenaTargetRole),
                       solo_arena::agent_name(assassin ? round.target : round.assassin));
         label += widen(name);

@@ -2,6 +2,9 @@
 
 #include "engine/weapon_wheel.h"
 
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -170,7 +173,8 @@ bool weapon_wheel_can_open(obj_tag* player) {
     if (player == nullptr || player->data == nullptr || player->sphere_src == nullptr) return false;
     if (player->type != 3) return false;  // 0x12: morto
     const BLData* b = static_cast<const BLData*>(player->data);
-    if (b->player != 0 || b->active != 1 || b->gun == nullptr || b->cam_mode != 0 || b->frozen != 0) return false;
+    const int local = ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : 0;
+    if (b->player != local || b->active != 1 || b->gun == nullptr || b->cam_mode != 0 || b->frozen != 0) return false;
     if (int16_t(player->state) != 1 || GS_IsPaused(0) || MenuManager_GetStatus() != 0 || ScriptCam != 0) return false;
     if (psiInput_Modal()) return false;
     return true;

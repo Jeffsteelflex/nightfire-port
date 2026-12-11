@@ -389,7 +389,7 @@ void NDrone2_HitDamage(DCVars_tag* dcv, float damage, int32_t location, int32_t 
     }
     Drone_tag* d = dcv->drone;
     const int slot = nf::solo_arena::agent_slot(dcv->obj);
-    if (slot >= nf::solo_arena::kFirstBot) {
+    if (nf::solo_arena::bot_slot(slot)) {
         if (nf::solo_arena::finished()) return;
         damage = Player_MultiplayerDamage(damage, static_cast<int16_t>(location));
         damage = nf::solo_arena::bots::absorb_damage(slot, damage);

@@ -85,7 +85,7 @@ void release(obj_tag* car, bool restoring_player) {
     }
     View_SetDrawInAllViews(car);
     if (v.part != nullptr) View_SetDrawInAllViews(v.part);
-    if (player == nullptr || player != glb_players[0]) return;
+    if (!nf::solo_arena::human_slot(nf::solo_arena::agent_slot(player))) return;
     BLData* b = bloke_of(player);
     if (b->ride != car) return;
     b->ride = nullptr;

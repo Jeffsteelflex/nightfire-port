@@ -145,7 +145,7 @@ void DroneWeap_HandleFiring(DCVars_tag* dcv) {
     d->fire_ready = 0;
     using namespace nf::solo_arena;
     const int slot = agent_slot(dcv->obj);
-    if (slot >= kFirstBot && !bots::prepare_weapon(d, slot)) return;
+    if (bot_slot(slot) && !bots::prepare_weapon(d, slot)) return;
     if (d->firing == 0) {
         if (d->opponent == nullptr || bots_on()) return;
         aim_at_opponent(dcv->drone);
@@ -304,7 +304,7 @@ uint32_t DroneWeap_BurstDelay(Drone_tag* drone) {
 // 0x1000), o cano tem de apontar para target_pos (20 graus, 30 no DTYPE 0xd) ou o personagem morreu.
 uint32_t DroneWeap_Ready2Fire(DCVars_tag* dcv) {
     const int slot = nf::solo_arena::agent_slot(dcv->obj);
-    if (slot >= nf::solo_arena::kFirstBot && !nf::solo_arena::bots::can_fire(dcv->drone, slot)) return 0;
+    if (nf::solo_arena::bot_slot(slot) && !nf::solo_arena::bots::can_fire(dcv->drone, slot)) return 0;
     Drone_tag* d = dcv->drone;
     obj_tag* opp = d->opponent;
     obj_tag* me = dcv->obj;
@@ -349,7 +349,7 @@ void DroneWeap_FireWeapon(DCVars_tag* dcv) {
     obj_tag* obj = dcv->obj;
     using namespace nf::solo_arena;
     const int slot = agent_slot(obj);
-    if (slot >= kFirstBot && !bots::can_fire(d, slot)) return;
+    if (bot_slot(slot) && !bots::can_fire(d, slot)) return;
     if (d->type == 0x1e) {
         if (BOTWEAP_AmmoInGun(d, bot_weapon(d)) < 1) return;
         if (d->opponent != nullptr && BOTWEAP_tooCloseForWeapon(d, bot_weapon(d), d->opp_dist) != 0) return;
@@ -411,7 +411,7 @@ void DroneWeap_FireWeapon(DCVars_tag* dcv) {
     d->last_shot = GameState.frame;
     d->lost_sight = 0;
     if (!bots_on()) Bullet_init_casing(obj);
-    if (slot >= kFirstBot) bots::spend_round(d, slot);
+    if (bot_slot(slot)) bots::spend_round(d, slot);
     else d->clip = uint16_t(d->clip - 1);
     if (dcv->drone->type == 0x1e) BOTWEAP_decrRounds(d, 1);
     if (sound != 0x5ef) {
@@ -432,7 +432,7 @@ void DroneWeap_DoBulletAccuracy(DCVars_tag* dcv) {
     if (d->opponent == nullptr) return;
     const int slot = nf::solo_arena::agent_slot(dcv->obj);
     bool hit;
-    if (slot >= nf::solo_arena::kFirstBot) {
+    if (nf::solo_arena::bot_slot(slot)) {
         hit = Rand_FRand(100.0f) < nf::solo_arena::bots::accuracy(slot, d->opp_dist, d->target_moving != 0);
     } else {
         const DroneFiringSettings& f = DroneFiring;

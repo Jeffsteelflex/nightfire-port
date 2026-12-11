@@ -45,18 +45,18 @@ void update(Round& match, float ticks) {
     for (int slot = 0; slot < kAgentCount; ++slot) {
         if (const obj_tag* agent = live_agent(slot); agent != nullptr && contains(agent->sphere)) next |= 1u << slot;
     }
-    constexpr unsigned human = 1u << kHuman;
+    const unsigned human = slot_bit(local_human());
     if ((next & human) != 0 && (occupants & human) == 0) {
         if (char* message = Txt_GetStringFromHeap(0)) {
             std::snprintf(message, kStringHeapSize, "%s", PcText_Get(PcText::ArenaHillEntered));
-            Text_AddMsg(kHuman, 0, 1, message, 0, 120);
+            Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 120);
         }
         Sound_Play(0x14c, 100.0f, 0, 0);
     }
     occupants = next;
-    const int before = match.hill_points[kHuman];
+    const int before = match.hill_points[local_human()];
     match.add_hill_time(occupants, ticks);
-    if (match.hill_points[kHuman] > before) Sound_Play(0x5f8, 100.0f, 0, 0);
+    if (match.hill_points[local_human()] > before) Sound_Play(0x5f8, 100.0f, 0, 0);
 }
 
 obj_tag* bot_goal(bool in_combat) { return in_combat ? nullptr : zone; }

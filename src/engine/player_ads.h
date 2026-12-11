@@ -94,18 +94,18 @@ float ads_ease(float t);
 // Um tick da transição: o peso linear anda FRAME_RATE_MUL / 10 por tick (~0,17 s) para 1 (want) ou para 0.
 float ads_step_weight(float t, bool want, float frame_rate_mul);
 
-// ---- o estado (jogador 0) ----
+// ---- o estado por jogador ----
 // O peso da pose de mira (0 quadril, 1 mirando), sem e com a curva.
-float ads_weight();
+float ads_weight(int player = 0);
 // O zoom leve em vigor (1 sem): o desenho divide a tangente do campo de visão por ele vezes o zoom do jogo.
-float ads_view_zoom();
+float ads_view_zoom(int player = 0);
 // O zoom total que a sensibilidade do mouse usa: o do jogo (BLData::zoom) vezes o leve.
 float ads_effective_zoom(const BLData* b);
 // A mira presa no centro (o estilo moderno vale e a arma na mão tem linha de mira e não é de luneta).
 bool ads_fixed_crosshair(obj_tag* obj);
 // A mira do HUD some (pose de mira mais da metade).
 bool ads_hide_crosshair(const BLData* b);
-// Andar para a frente e para trás mirando (o estilo moderno vale para o jogador 0). No PS2 o modo de mira zera a frente
+// Andar para a frente e para trás mirando (o estilo moderno vale para o jogador). No PS2 o modo de mira zera a frente
 // e o giro em Player_Move (o analógico move a mira); no estilo moderno o mouse gira a visão e W/S andam, como nos jogos
 // de PC.
 bool ads_move_while_aiming(obj_tag* obj);
@@ -126,7 +126,7 @@ void ads_set_device_override(int device);
 // "ads estilo S aparelho D ativo A peso W zoom Z arma X linha Q" (relatório das capturas).
 int ads_describe(char* out, unsigned size);
 // Um jogador novo (Player_Init): a pose no quadril, sem zoom leve.
-void ads_reset();
+void ads_reset(int player = 0);
 void ads_debug_power_on();
 // Só para testes: uma linha a mais na tabela (nula: nenhuma), procurada antes das medidas.
 void ads_debug_extra_entry(const AdsSightEntry* e);

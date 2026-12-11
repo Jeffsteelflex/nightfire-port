@@ -911,7 +911,7 @@ namespace {
 bool steer_arena_bot(DCVars_tag* dcv) {
     using namespace nf::solo_arena;
     const int slot = agent_slot(dcv->obj);
-    if (slot < kFirstBot || live_agent(slot) == nullptr) return false;
+    if (!bot_slot(slot) || live_agent(slot) == nullptr) return false;
 
     Drone_tag* d = dcv->drone;
     switch (d->sm.state) {

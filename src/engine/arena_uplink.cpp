@@ -62,7 +62,7 @@ void claim(Dish& dish, int index, Team team, int slot) {
     dish.object->unknown_103[2] = uint8_t(tint >> 8);
     if (char* message = Txt_GetStringFromHeap(0)) {
         std::snprintf(message, kStringHeapSize, PcText_Get(PcText::ArenaUplinkCaptured), team_name(team), index + 1);
-        Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+        Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
     }
     Sound_Play(first_capture ? 0x14c : 0x14f, 100.0f, 0, 0);
 }
@@ -122,7 +122,8 @@ obj_tag* bot_goal(int slot, bool defend) {
     const obj_tag* agent = live_agent(slot);
     if (agent == nullptr || slot < kFirstBot) return nullptr;
     const Team team = round().teams[slot];
-    BotGoal& goal = goals[slot - kFirstBot];
+    if (!bot_slot(slot)) return nullptr;
+    BotGoal& goal = goals[bot_index(slot)];
     const auto now = GameState.frame;
     const auto preferred = [&](const Dish& dish) { return (dish.team == team) == defend; };
     int best = -1;
@@ -133,7 +134,7 @@ obj_tag* bot_goal(int slot, bool defend) {
         float cost = Vec_Dist3D(&agent->pos, &dish.object->pos);
         for (int ally = kFirstBot; ally < kAgentCount; ++ally) {
             if (ally == slot || round().teams[ally] != team || live_agent(ally) == nullptr) continue;
-            if (goals[ally - kFirstBot].dish == index) cost += 14.0f;
+            if (goals[bot_index(ally)].dish == index) cost += 14.0f;
         }
         if (index == goal.dish) cost *= 0.7f;
         const std::pair rank{preferred(dish) ? 0 : 1, cost};
@@ -146,7 +147,8 @@ obj_tag* bot_goal(int slot, bool defend) {
 }
 
 void bot_route_failed(int slot, const obj_tag* target) {
-    BotGoal& goal = goals[slot - kFirstBot];
+    if (!bot_slot(slot)) return;
+    BotGoal& goal = goals[bot_index(slot)];
     if (goal.dish < 0 || dishes[goal.dish].object != target) return;
     goal.retry_after[goal.dish] = GameState.frame + uint32_t(14.0f * FRAME_RATE);
     goal.dish = -1;

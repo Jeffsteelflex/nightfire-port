@@ -42,7 +42,7 @@ void notice(PcText label, const char* name = nullptr) {
     if (message == nullptr) return;
     if (name == nullptr) std::snprintf(message, kStringHeapSize, "%s", PcText_Get(label));
     else std::snprintf(message, kStringHeapSize, PcText_Get(label), name);
-    Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+    Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
 }
 
 bool show_dish_visual(bool show) {
@@ -100,7 +100,7 @@ void start_round() {
     }
     dish->flags &= ~(kHidden | kNoCollision);
     if (show_dish_visual(true)) dish->flags |= kHidden;
-    notice(rules().player_team == rules().defenders() ? PcText::ArenaAssaultDefend : PcText::ArenaAssaultAttack);
+    notice(rules().team_of(local_human()) == rules().defenders() ? PcText::ArenaAssaultDefend : PcText::ArenaAssaultAttack);
 }
 
 obj_tag* target() { return dish; }

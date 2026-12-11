@@ -400,7 +400,7 @@ void Control_InheritVelocity(obj_tag* obj, obj_tag* from, float) {
 int32_t Control_Plr2Ind(obj_tag* obj) {
     if (obj == nullptr) return -1;
     const int arena_slot = nf::solo_arena::agent_slot(obj);
-    if (arena_slot >= nf::solo_arena::kFirstBot) return arena_slot;
+    if (arena_slot != nf::solo_arena::kNoAgent) return arena_slot;
     const uint8_t* data = static_cast<const uint8_t*>(obj->data);
     int32_t index;
     switch (obj->type) {

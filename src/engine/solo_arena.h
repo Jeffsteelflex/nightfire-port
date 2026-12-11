@@ -10,11 +10,26 @@ struct _VECTOR;
 
 namespace nf::solo_arena {
 
-constexpr int kHuman = 0;
-constexpr int kFirstBot = 1;
+constexpr int kMaxHumans = 4;
+constexpr int kDefaultHuman = 0;
 constexpr int kMaxBots = 4;
-constexpr int kAgentCount = kMaxBots + 1;
+constexpr int kFirstBot = kMaxHumans;
+constexpr int kAgentCount = kMaxHumans + kMaxBots;
 constexpr int kNoAgent = -1;
+
+constexpr bool valid_slot(int slot) { return unsigned(slot) < kAgentCount; }
+constexpr bool human_slot(int slot) { return unsigned(slot) < kMaxHumans; }
+constexpr bool bot_slot(int slot) { return valid_slot(slot) && !human_slot(slot); }
+constexpr int bot_index(int slot) { return bot_slot(slot) ? slot - kFirstBot : -1; }
+constexpr int bot_participant(int index) { return unsigned(index) < kMaxBots ? kFirstBot + index : kNoAgent; }
+constexpr unsigned slot_bit(int slot) { return valid_slot(slot) ? 1u << slot : 0; }
+constexpr unsigned kHumanMask = (1u << kMaxHumans) - 1;
+
+enum class ParticipantKind { Empty, Human, Bot };
+constexpr ParticipantKind participant_kind(int slot, unsigned occupied) {
+    if ((occupied & slot_bit(slot)) == 0) return ParticipantKind::Empty;
+    return human_slot(slot) ? ParticipantKind::Human : ParticipantKind::Bot;
+}
 constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kTeamArenaScenario = 0x20000002;
 constexpr uint32_t kCaptureTheFlagScenario = 0x20000004;
@@ -40,6 +55,7 @@ constexpr bool is_hill_scenario(uint32_t scenario) {
     return scenario == kKingOfTheHillScenario || scenario == kTeamKingOfTheHillScenario;
 }
 constexpr uint32_t kBondSkin = 0x05000089;
+constexpr uint32_t kPlayerBondSkin = 0x05000007;
 constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
 constexpr uint32_t kRavine = 0x0700004b;
@@ -56,12 +72,15 @@ constexpr int kMiniVehicleModeCount = 4;
 
 enum class BotPersonality { Collector, Guardian, TeamPlayer, Judge, Berserker, Greedy, Vengeful, Assassin, Count };
 
-struct BotSettings {
+struct ParticipantConfig {
+    bool enabled = false;
+    Team team = Team::None;
     uint32_t skin = kBondSkin;
     uint32_t name_label = 0;
     int health = 100;
-    bool enabled = false;
-    bool teammate = false;
+};
+
+struct BotSettings {
     int move_speed = 2;
     BotPersonality personality = BotPersonality::TeamPlayer;
     int aggression = 2;
@@ -75,8 +94,13 @@ struct Rules {
     int score_limit = kScoreLimit;
     int duration_minutes = 0;
     int lives = kTopAgentLives;
-    int player_health = 100;
-    std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {.teammate = true}, {}, {.teammate = true}}};
+    std::array<ParticipantConfig, kAgentCount> roster{{
+        {.enabled = true, .team = Team::MI6, .skin = kPlayerBondSkin},
+        {.skin = kPlayerBondSkin}, {.skin = kPlayerBondSkin}, {.skin = kPlayerBondSkin},
+        {.enabled = true, .team = Team::Phoenix}, {.team = Team::MI6}, {.team = Team::Phoenix}, {.team = Team::MI6}
+    }};
+    std::array<BotSettings, kMaxBots> bots{};
+    bool end_top_agent_on_solo_elimination = true;
     bool professional = false;
     bool location_damage = true;
     bool team_id = true;
@@ -88,11 +112,13 @@ struct Rules {
     CustomWeaponSet custom_weapons{};
     SpawnMode spawn_mode = SpawnMode::Random;
 
-    Team player_team = Team::MI6;
     bool friendly_fire = false;
 
+    unsigned occupied_slots() const;
+    bool occupied(int slot) const { return valid_slot(slot) && roster[slot].enabled; }
     int bot_count() const;
-    bool has_opposing_bot() const;
+    bool has_opponents(unsigned slots) const;
+    bool has_opponents() const { return has_opponents(occupied_slots()); }
     bool top_agent() const { return scenario == kTopAgentScenario; }
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool uplink_game() const { return scenario == kUplinkScenario; }
@@ -134,14 +160,14 @@ struct Round {
     std::array<int, kAgentCount> score{};
     std::array<int, kAgentCount> deaths{};
     std::array<int, kAgentCount> captures{};
-    std::array<int, kAgentCount> spawn_index{-1, -1, -1, -1, -1};
+    std::array<int, kAgentCount> spawn_index{};
 
     int score_limit = kScoreLimit;
     int life_limit = kTopAgentLives;
     int duration_minutes = 0;
-    unsigned participants = (1u << kAgentCount) - 1;
+    unsigned participants = 0;
 
-    std::array<Team, kAgentCount> teams{Team::None, Team::None, Team::None, Team::None, Team::None};
+    std::array<Team, kAgentCount> teams{};
     std::array<int, 2> team_scores{};
     uint32_t scenario = kArenaScenario;
     std::array<int, kAgentCount> hill_points{};
@@ -163,9 +189,10 @@ struct Round {
     bool assassination_game() const { return scenario == kAssassinationScenario; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
-    bool team_game() const { return teams[kHuman] != Team::None; }
+    bool team_game() const { return team_game_; }
     bool top_agent() const { return scenario == kTopAgentScenario; }
     bool participates(int slot) const;
+    ParticipantKind kind(int slot) const { return participant_kind(slot, participants); }
     bool opponents(int first, int second) const;
     int standing_score(int slot) const;
     int lives_left(int slot) const;
@@ -175,7 +202,7 @@ struct Round {
     int winner() const { return result_.winner; }
     Team winning_team() const { return result_.team; }
     bool finished() const { return result_.reason != FinishReason::Playing; }
-    void begin(const Rules& rules);
+    void begin(const Rules& rules, unsigned available_slots = (1u << kAgentCount) - 1);
     bool eliminate(int victim, int killer);
     bool capture(int carrier);
     void add_hill_time(unsigned occupants, float ticks);
@@ -191,12 +218,19 @@ private:
 
     int choose_role(int exclude, int recently_dead = kNoAgent) const;
 
+    bool team_game_ = false;
+    int solo_elimination_slot_ = kNoAgent;
     float remaining_ticks_ = 0.0f;
     float round_break_ticks_ = 0.0f;
     RoundResult result_;
 };
 
+// Seleção da apresentação local antes da carga, independente da configuração e do placar.
+int local_human();
+void set_local_human(int slot);
+bool session_started();
 bool active();
+int lethal_attacker(int slot);
 bool is_bot(const obj_tag* obj);
 void bot_removed(const obj_tag* obj);
 int agent_slot(const obj_tag* obj);

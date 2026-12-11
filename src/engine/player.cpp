@@ -216,7 +216,7 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     obj_tag* obj = control_create_object(sizeof(BLData), pos, nullptr, nullptr);
     BLData* b = bloke_of(obj);
     glb_players[index] = obj;
-    if (index == 0) ads_reset();  // só do port: a mira moderna começa no quadril (engine/player_ads.h)
+    ads_reset(index);  // só do port: a mira moderna começa no quadril (engine/player_ads.h)
     glb_blokes[index] = b;
     b->player = int8_t(index);
     b->player_b = int8_t(index);
@@ -292,6 +292,13 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
         weapon_data[0x3999] = 2;
     }
     b->punch_skin = int8_t(punch);
+    if (ResetMap_IsSoloArena()) {
+        const auto selected = nf::solo_arena::rules().roster[index].skin;
+        // Algumas arenas contêm apenas a pele base para o jogador.
+        const auto* packed = static_cast<const ANIMSKIN_tag*>(hashtable_getitem(selected));
+        if (packed != nullptr && packed->n_meshes != 0 && packed->meshes[0] != nullptr &&
+            packed->skeleton < kSkeletonSlots && pSkeletons[packed->skeleton] != nullptr) skin = selected;
+    }
     AnimObjectNew(obj, skin);
     AnimDebugCreate();
     Player_SetCamMode(b, 0);
@@ -305,7 +312,7 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->unknown_8b4 = 0.0f;
     b->unknown_8bc = 1.0f;
     if (ResetMap_IsSoloArena()) {
-        health = float(nf::solo_arena::rules().player_health);
+        health = float(nf::solo_arena::rules().roster[index].health);
     } else if (mp_flag(0x180) != 0) {
         int32_t bonus;
         std::memcpy(&bonus, MPSettings + b->player * 0x30 + 0x2c, 4);
@@ -324,8 +331,10 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->menu = -1;
     b->blur = 0xff;
     b->air = 100.0f;
-    HUD_Init(b, obj);
-    HUD_Update(b, obj);
+    if (!ResetMap_IsSoloArena() || index == nf::solo_arena::local_human()) {
+        HUD_Init(b, obj);
+        HUD_Update(b, obj);
+    }
     Player_InitWeapon(b, obj, level);
     Player_InitGrapple(b, obj);
     Camera_SetUpdator(uint16_t(index), obj, Player_PositionCamera);
@@ -581,7 +590,9 @@ uint16_t weapon_class(int32_t weapon) {
 }
 
 // A cortina de sangue (pane 0xc do HUD) está ligada: o byte +0x1a4 do HUDINFO_tag.
-bool death_panel_on(const BLData* b) { return static_cast<const HUDINFO_tag*>(b->hud)->panes[kHudBlood].enabled != 0; }
+bool death_panel_on(const BLData* b) {
+    return b->hud != nullptr && static_cast<const HUDINFO_tag*>(b->hud)->panes[kHudBlood].enabled != 0;
+}
 
 }  // namespace
 
@@ -765,7 +776,7 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
     if (mp_flag(0x180) != 0) {
         char* text = Txt_GetStringFromHeap(0);
         const int32_t me = b->player;
-        const int16_t by = mp_game_i16(me, 0x20);
+        const int by = ResetMap_IsSoloArena() ? nf::solo_arena::lethal_attacker(me) : mp_game_i16(me, 0x20);
         const int32_t killer = by != me ? by : -1;
         const char* format = Txt_BindLabel(killer == -2 || killer == -1 ? 0x2000037 : 0x2000038, 0);
         if (text != nullptr && format != nullptr) {
@@ -843,7 +854,8 @@ bool Player_PortMouseLookGate(const obj_tag* obj, bool* yaw_ok, bool* pitch_ok, 
 // velocidade local e girar, depois a animação, a cápsula de colisão (Player_Collision) e as armas.
 void Player_Update(obj_tag* obj) {
     BLData* b = bloke_of(obj);
-    if (Input_Action(b->player, kActPause, kActionPressed) != 0 && GameState.unknown_24 == 0 && ScriptCam == 0) {
+    const bool is_local = !ResetMap_IsSoloArena() || b->player == nf::solo_arena::local_human();
+    if (is_local && Input_Action(b->player, kActPause, kActionPressed) != 0 && GameState.unknown_24 == 0 && ScriptCam == 0) {
         b->menu = int16_t(MenuManager_Create(0x80000002, 0x4000004b, b->player, uint8_t(b->player), 0x1e, 1, 3));
         GS_PauseGame(1);
     }
@@ -1000,7 +1012,7 @@ void Player_Update(obj_tag* obj) {
                 b->look_state = 1;
             }
             Player_ViewClamping(obj);
-            if (b->player == 0) {
+            if (is_local) {
                 // O giro do mouse deste tick, para o desenho entre ticks (g_player_mouse_look).
                 g_player_mouse_look.yaw = yaw_used ? yaw : 0.0f;
                 g_player_mouse_look.pitch = pitch_used ? (b->pitch - pitch_before) * kHalfPi : 0.0f;

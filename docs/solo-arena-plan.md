@@ -86,6 +86,16 @@ The default **Score limit** is 10 and can be changed under **Game rules**. A pla
 
 `--solo-arena <map hash>` opens an arena directly for development. Arena sessions use an in-memory card to keep playtest progress out of campaign saves. Map, scenario, and character entries come from `mp_level`, `mp_scenario`, and `mp_characters` in the PS2 executable. The executable has separate handlers for joining, choosing a scenario, configuring bots, and changing rules, player modifiers, and environment options. Its team HUD displays both teams' scenario scores above the individual kill and death counters.
 
+### Participant model
+
+The match roster has stable slots 0–3 for humans and 4–7 for bots. Slots can be empty. Each occupied slot has its own team, skin, and starting health. `Rules` describes the roster and match settings. `Round` tracks the effective participants, scores, time, lives, and respawns. Human bodies use the engine's player tables. Bot bodies and AI keep their own tables.
+
+A competitive match can start with two humans and no bots. Bot navigation still gates bot spawning, including on Ravine. The normal menu configures one human, and the local camera, HUD, audio listener, and input device can be assigned to a human slot independently of the roster.
+
+Run `nf_loader_check <disc> --arena-participants` to exercise real player objects through scripted gameplay input. The probe checks movement, reciprocal kills and respawns from both local viewpoints, a four-human and four-bot roster, friendly fire, a human flag capture, a Protection round reset, and a bot-free match on Ravine.
+
+The menu still needs controller assignment for additional human slots. The scripted probe sets the local slot before loading each match. The port keeps a single viewport, and it still shares engine state such as aim options and some camera and audio effects across players. Presentation RNG for arena drawing and HUD is separate from gameplay RNG. Full lockstep also needs a shared per-tick input format, an audit of the remaining gameplay globals and RNG calls, and a way to compare simulation state across processes.
+
 ## Objective markers
 
 The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. Capture the Flag creates its flags and bases from these records as touch objectives. Both King of the Hill modes use the hill marker's mesh bounds as their scoring zone. Uplink creates three dishes that change team when touched. Industrial Espionage creates two team terminals and activates one disc location at a time.

@@ -2,6 +2,9 @@
 
 #include "engine/sound.h"
 
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
+
 #include <cmath>
 #include <cstring>
 
@@ -170,11 +173,13 @@ void HandleMapSoundAllocation() {
 // O ouvinte é a câmera de cada jogador (ou a câmera 4 durante uma cena); a sala dela dá o ambiente. A velocidade
 // (pos - prev_pos) vai zerada ao IOP (SFXSetupListener a zera).
 void Sound_UpdateListeners() {
-    const uint32_t n = mp_word(0x180) != 0 ? (mp_word(0x1ac) & 0xffff) : 1;
+    const bool arena = ResetMap_IsSoloArena();
+    const uint32_t n = !arena && mp_word(0x180) != 0 ? (mp_word(0x1ac) & 0xffff) : 1;
     viewer_tag* last = glb_viewer[0];
     _VECTOR vel{};
     for (uint32_t i = 0; i < n; ++i) {
-        viewer_tag* v = i < uint32_t(kViewerCount) ? glb_viewer[i] : nullptr;
+        const uint32_t index = arena ? uint32_t(nf::solo_arena::local_human()) : i;
+        viewer_tag* v = index < uint32_t(kViewerCount) ? glb_viewer[index] : nullptr;
         last = v;
         if (v == nullptr) continue;
         vel.x = v->pos.x - v->prev_pos.x;

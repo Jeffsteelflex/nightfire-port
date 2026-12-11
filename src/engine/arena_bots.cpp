@@ -54,8 +54,8 @@ struct BotState {
 
 std::array<BotState, kMaxBots> states;
 
-BotState& state(int slot) { return states[slot - kFirstBot]; }
-const BotSettings& settings(int slot) { return rules().bots[slot - kFirstBot]; }
+BotState& state(int slot) { return states[bot_index(slot)]; }
+const BotSettings& settings(int slot) { return rules().bots[bot_index(slot)]; }
 int level(int value) { return std::clamp(value, 0, 4); }
 uint32_t frames(float seconds) { return uint32_t(seconds * FRAME_RATE + 0.5f); }
 
@@ -168,7 +168,7 @@ void spawn(Drone_tag* drone, int slot) {
 }
 
 void record_death(int slot, int killer) {
-    if (slot >= kFirstBot && killer != kNoAgent && round().opponents(slot, killer)) state(slot).last_killer = killer;
+    if (bot_slot(slot) && killer != kNoAgent && round().opponents(slot, killer)) state(slot).last_killer = killer;
 }
 
 obj_tag* choose_opponent(Drone_tag* drone, int slot) {
@@ -261,7 +261,7 @@ bool wants_pickup(int slot, const PICKUPINFO& pickup) {
 
 bool take_pickup(obj_tag* agent, const PICKUPINFO& pickup) {
     const int slot = agent_slot(agent);
-    if (slot < kFirstBot || finished() || !wants_pickup(slot, pickup)) return false;
+    if (!bot_slot(slot) || finished() || !wants_pickup(slot, pickup)) return false;
     BotState& bot = state(slot);
     if (pickup.kind == kPickupArmour) {
         bot.armour = kMaxArmour;
@@ -280,7 +280,7 @@ bool take_pickup(obj_tag* agent, const PICKUPINFO& pickup) {
 }
 
 void grant_set_weapon(int slot, int set) {
-    if (slot < kFirstBot || slot >= kAgentCount) return;
+    if (!bot_slot(slot)) return;
     auto* agent = live_agent(slot);
     if (agent == nullptr) return;
     for (int index = 1; index < kPickupSlotsPerSet; ++index) {
@@ -351,7 +351,7 @@ void pickup_removed(obj_tag* pickup) {
 
 float movement_speed(const Drone_tag* drone) {
     const int slot = agent_slot(drone->obj);
-    if (slot < kFirstBot) return 1.0f;
+    if (!bot_slot(slot)) return 1.0f;
     return 0.6f + 0.2f * level(settings(slot).move_speed);
 }
 
@@ -367,13 +367,13 @@ uint32_t reaction_ticks(int slot) {
 
 void stun(obj_tag* agent) {
     const int slot = agent_slot(agent);
-    if (slot < kFirstBot) return;
+    if (!bot_slot(slot)) return;
     state(slot).stunned_until = GameState.frame + frames(1.5f * 100.0f / std::clamp(settings(slot).recovery, 25, 200));
 }
 
 bool stunned(const Drone_tag* drone) {
     const int slot = agent_slot(drone->obj);
-    return slot >= kFirstBot && GameState.frame < state(slot).stunned_until;
+    return bot_slot(slot) && GameState.frame < state(slot).stunned_until;
 }
 
 float absorb_damage(int slot, float damage) {

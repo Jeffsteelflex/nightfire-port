@@ -344,8 +344,8 @@ bool MP_NeedFile(uint32_t hash) {
     for (const MPFILE_tag& f : MPFiles) {
         if (f.geometry != hash) continue;
         if (!ResetMap_IsSoloArena()) return false;
-        for (const auto& bot : nf::solo_arena::rules().bots) {
-            if (bot.enabled && bot.skin == f.skin) return true;
+        for (const auto& agent : nf::solo_arena::rules().roster) {
+            if (agent.enabled && agent.skin == f.skin) return true;
         }
         return false;
     }

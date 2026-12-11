@@ -45,7 +45,8 @@ void carry(obj_tag* item, obj_tag* agent, int slot) {
     }
     Mat_SetTrans(&back, &pose);
     move(item, pose);
-    if (slot == kHuman) View_SetDrawInOtherViewsOnly(item, 0);
+    if (human_slot(slot)) View_SetDrawInOtherViewsOnly(item, uint32_t(slot));
+    else View_SetDrawInAllViews(item);
 }
 
 }  // namespace nf::solo_arena::objective

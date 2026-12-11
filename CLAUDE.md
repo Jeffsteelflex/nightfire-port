@@ -2455,6 +2455,9 @@ Done:
   modifiers, weapon sets, grapple, and the console radar and kill/death counters. Seven arenas support bots and Ravine
   opens for exploration. Restart and Quit work after the round ends. See the
   [Arena setup guide](docs/solo-arena-plan.md#multiplayer-setup) for player instructions and open issues.
+- Arena participant model: four stable human slots and four bot slots, explicit teams, shared player lifecycle,
+  and a separate local presentation slot. The regular setup menu configures one human. The disc-backed participant
+  probe (`nf_loader_check <disc> --arena-participants`) exercises multiple human bodies with scripted input.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.

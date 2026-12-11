@@ -104,8 +104,8 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     ui.press(nf::key::Escape);
     for (int row = 0; row < 4; ++row) ui.press(nf::key::Up);
     const auto launch = ui.press(nf::key::Return);
-    CHECK(launch.level == 0x07000024 && launch.rules.bots[0].enabled && launch.rules.bots[0].health == 75);
-    CHECK(launch.rules.score_limit == 4 && launch.rules.player_health == 125);
+    CHECK(launch.level == 0x07000024 && launch.rules.roster[nf::solo_arena::bot_participant(0)].enabled && launch.rules.roster[nf::solo_arena::bot_participant(0)].health == 75);
+    CHECK(launch.rules.score_limit == 4 && launch.rules.roster[nf::solo_arena::kDefaultHuman].health == 125);
     CHECK(launch.rules.weapon_set == 1 && launch.rules.spawn_mode == nf::solo_arena::SpawnMode::Far);
     CHECK(!launch.rules.team_id);
     CHECK(launch.rules.fixed_gun_emplacements && launch.rules.explosive_scenery);
@@ -154,9 +154,9 @@ TEST(arena_setup_enables_an_independent_bot_slot_and_character) {
     ui.press(nf::key::Up);
     const auto launch = ui.press(nf::key::Return);
     CHECK(launch.level == 0x07000024 && launch.rules.bot_count() == 2);
-    CHECK(launch.rules.bots[0].skin == nf::solo_arena::kBondSkin);
-    CHECK(launch.rules.bots[3].enabled && launch.rules.bots[3].skin == 0x50000a5);
-    CHECK(launch.rules.bots[3].name_label == 0x21b);
+    CHECK(launch.rules.roster[nf::solo_arena::bot_participant(0)].skin == nf::solo_arena::kBondSkin);
+    CHECK(launch.rules.roster[nf::solo_arena::bot_participant(3)].enabled && launch.rules.roster[nf::solo_arena::bot_participant(3)].skin == 0x50000a5);
+    CHECK(launch.rules.roster[nf::solo_arena::bot_participant(3)].name_label == 0x21b);
 }
 
 TEST(arena_setup_launches_team_arena_with_both_sides) {
@@ -202,9 +202,9 @@ TEST(arena_setup_launches_team_arena_with_both_sides) {
     for (int row = 0; row < 3; ++row) ui.press(Up);
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.team_game());
-    CHECK(launch.rules.team_of(kHuman) == Team::Phoenix && launch.rules.team_of(kFirstBot) == Team::Phoenix);
+    CHECK(launch.rules.team_of(kDefaultHuman) == Team::Phoenix && launch.rules.team_of(kFirstBot) == Team::Phoenix);
     CHECK(launch.rules.team_of(kFirstBot + 1) == Team::MI6);
-    CHECK(launch.rules.bot_count() == 2 && launch.rules.has_opposing_bot() && launch.rules.friendly_fire);
+    CHECK(launch.rules.bot_count() == 2 && launch.rules.has_opponents() && launch.rules.friendly_fire);
     CHECK(launch.rules.team_id);
 }
 
@@ -224,7 +224,7 @@ TEST(arena_setup_launches_capture_the_flag_with_team_options) {
     ui.press(Return);
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.capture_the_flag());
-    CHECK(launch.rules.team_of(kHuman) == Team::MI6 && launch.rules.team_of(kFirstBot) == Team::Phoenix);
+    CHECK(launch.rules.team_of(kDefaultHuman) == Team::MI6 && launch.rules.team_of(kFirstBot) == Team::Phoenix);
 }
 
 TEST(arena_setup_turns_on_both_hill_modes_and_uses_a_hill_score_limit) {
@@ -320,8 +320,8 @@ TEST(arena_setup_launches_uplink_with_team_options_and_a_dish_score_limit) {
     ui.press(Return);
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.uplink_game());
-    CHECK(launch.rules.score_limit == kUplinkScoreLimit && launch.rules.player_team == Team::Phoenix);
-    CHECK(launch.rules.has_opposing_bot());
+    CHECK(launch.rules.score_limit == kUplinkScoreLimit && launch.rules.roster[nf::solo_arena::kDefaultHuman].team == Team::Phoenix);
+    CHECK(launch.rules.has_opponents());
 }
 
 TEST(arena_setup_launches_industrial_espionage_on_supported_maps) {
@@ -341,8 +341,8 @@ TEST(arena_setup_launches_industrial_espionage_on_supported_maps) {
     ui.press(Return);
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.espionage_game());
-    CHECK(launch.rules.score_limit == 3 && launch.rules.player_team == Team::Phoenix);
-    CHECK(launch.rules.has_opposing_bot());
+    CHECK(launch.rules.score_limit == 3 && launch.rules.roster[nf::solo_arena::kDefaultHuman].team == Team::Phoenix);
+    CHECK(launch.rules.has_opponents());
 
     SetupInput ravine;
     ravine.press(Return);

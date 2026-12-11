@@ -291,6 +291,10 @@ using namespace DirectX;
 
 namespace {
 
+int presented_player() {
+    return ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : nf::solo_arena::kDefaultHuman;
+}
+
 // O estilo de menu Modern (o gancho da linha OPTIONS da pausa chama sem captura).
 ModernUiApp* g_modern_app = nullptr;
 // A roda de armas (só do port; engine/weapon_wheel.h): a lógica a cada quadro de vídeo, o desenho Modern por cima do jogo e
@@ -1028,16 +1032,16 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         const auto& rules = nf::solo_arena::rules();
         using namespace nf::solo_arena;
         std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d grapple %d team_id %d\n",
-                     rules.score_limit, rules.player_health, rules.bot_count(), rules.professional,
+                     rules.score_limit, rules.roster[local_human()].health, rules.bot_count(), rules.professional,
                      rules.location_damage, rules.weapon_set, rules.grapple, rules.team_id);
         const auto& match = round();
         std::fprintf(f, "arena spawn mode %d points %d player %d\n",
-                     int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
+                     int(rules.spawn_mode), spawn_point_count(), match.spawn_index[local_human()]);
         std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
-                     match.score[kHuman], match.deaths[kHuman], match.winner());
+                     match.score[local_human()], match.deaths[local_human()], match.winner());
         std::fprintf(f, "arena flow duration %d remaining %d lives %d player_lives %d result %d draw %d\n",
                      match.duration_minutes, match.seconds_left(), match.top_agent() ? match.life_limit : 0,
-                     match.top_agent() ? match.lives_left(kHuman) : 0, int(match.result().reason),
+                     match.top_agent() ? match.lives_left(local_human()) : 0, int(match.result().reason),
                      match.finished() && match.result().draw());
         if (rules.capture_the_flag()) {
             for (Team team : {Team::Phoenix, Team::MI6}) {
@@ -1050,7 +1054,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         if (rules.hill_game() && hill::marker() != nullptr) {
             const _VECTOR& at = hill::marker()->pos;
             std::fprintf(f, "arena hill pos %.3f %.3f %.3f player_points %d progress %.2f\n",
-                         at.x, at.y, at.z, match.hill_points[kHuman], match.hill_ticks[kHuman]);
+                         at.x, at.y, at.z, match.hill_points[local_human()], match.hill_ticks[local_human()]);
         }
         if (rules.assault_game()) {
             if (const obj_tag* target = assault::target()) {
@@ -1069,7 +1073,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         }
         if (rules.assassination_game()) {
             std::fprintf(f, "arena assassin %d target %d score %d\n", match.assassin, match.target,
-                         match.standing_score(kHuman));
+                         match.standing_score(local_human()));
         }
         if (rules.espionage_game()) {
             if (const obj_tag* disc = espionage::disc_object()) {
@@ -1094,15 +1098,15 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         if (match.team_game()) {
             std::fprintf(f, "arena teams phoenix %d mi6 %d winner %d player_team %d spawn_group %d friendly_fire %d\n",
                          match.team_scores[int(Team::Phoenix)], match.team_scores[int(Team::MI6)],
-                         int(match.winning_team()), int(match.teams[kHuman]), spawn_group(match.spawn_index[kHuman]),
+                         int(match.winning_team()), int(match.teams[local_human()]), spawn_group(match.spawn_index[local_human()]),
                          rules.friendly_fire);
         }
         for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
-            const auto& settings = rules.bots[slot - kFirstBot];
+            const auto& settings = rules.roster[slot];
             if (!settings.enabled || !active()) continue;
             const obj_tag* obj = live_agent(slot);
             std::fprintf(f, "arena bot %d skin %08x at %d kills %d deaths %d respawn %.1f",
-                         slot, settings.skin, match.spawn_index[slot], match.score[slot], match.deaths[slot],
+                         bot_index(slot) + 1, settings.skin, match.spawn_index[slot], match.score[slot], match.deaths[slot],
                          double(match.respawn[slot]));
             if (obj != nullptr) {
                 const auto* bot = static_cast<const Drone_tag*>(obj->data);
@@ -1129,7 +1133,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         }
         return -1;
     };
-    const viewer_tag* v = glb_viewer[0];
+    const viewer_tag* v = glb_viewer[presented_player()];
     std::fprintf(f, "ui_hd %s\n", ui_hd.c_str());
     std::fprintf(f, "fase %s\ncamera_sala %d ceu %d desenhos %zu\n", level.c_str(),
                  v != nullptr ? index_of(v->cel) : -1, v != nullptr ? v->sky_visible : 0, draws);
@@ -1237,7 +1241,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         std::fprintf(f, "musica fase %08x faixa 0x%x trecho %d pedido %d ataque %d fim %d\n", uint32_t(ms.level),
                      uint32_t(ms.track), ms.last_jump, ms.request, ms.under_attack, ms.wait_for_end);
     }
-    if (const obj_tag* p = glb_players[0]; p != nullptr) {
+    if (const obj_tag* p = glb_players[presented_player()]; p != nullptr) {
         std::fprintf(f, "jogador %.3f %.3f %.3f giro %.3f subestado %u\n", p->pos.x, p->pos.y, p->pos.z, p->rot.y,
                      p->unknown_f6);
         const BLData* b = static_cast<const BLData*>(p->data);
@@ -1284,9 +1288,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                 // A alça e a massa da tabela levadas pela matriz da arma até o espaço da câmera 0 (lado, cima, frente).
                 const ANIMOBJ_tag* ga = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(b->gun->sphere_src));
                 const AdsSightEntry* se = ga != nullptr ? ads_sight_entry(ga->skin->hash) : nullptr;
-                if (se != nullptr && glb_viewer[0] != nullptr) {
+                if (se != nullptr && glb_viewer[presented_player()] != nullptr) {
                     const MATRIX& gm = b->gun->matrix;
-                    const MATRIX& cm = glb_viewer[0]->camera;
+                    const MATRIX& cm = glb_viewer[presented_player()]->camera;
                     for (const float* p : {se->rear, se->front}) {
                         float w[3], v[3];
                         for (int k = 0; k < 3; ++k) w[k] = p[0] * gm.m[0][k] + p[1] * gm.m[1][k] + p[2] * gm.m[2][k] + gm.m[3][k];
@@ -1418,7 +1422,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         int kinds[5] = {};
         const obj_tag* near_rb = nullptr;
         float near_d = 1e30f;
-        const viewer_tag* cam = glb_viewer[0];
+        const viewer_tag* cam = glb_viewer[presented_player()];
         for (const obj_tag* o = DynamicObjList.next; o != nullptr; o = o->next) {
             if (o->type != kRigidBodyType || (o->life & 1) != 0) continue;
             ++count;
@@ -1503,7 +1507,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                           unsigned(a->flash), unsigned(a->on));
             quakes += one;
         }
-        const BLData* fb = glb_players[0] != nullptr ? bloke_of(glb_players[0]) : nullptr;
+        const BLData* fb = glb_players[presented_player()] != nullptr ? bloke_of(glb_players[presented_player()]) : nullptr;
         // rastro: o ScreenBlur do último Game_Draw (0x80 = sem rastro; 0x5c debaixo d'água, GlobalBlur 0x91).
         std::fprintf(f, "clarao borrao %u resta %.1f total %.1f rastro %u | tremores%s\n",
                      fb != nullptr ? unsigned(fb->blur) : 0u, fb != nullptr ? double(fb->fade_left) : 0.0,
@@ -1540,7 +1544,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         const Drone_tag* best = nullptr;
         float best_d = 1e30f;
         int count = 0;
-        const viewer_tag* cam = glb_viewer[0];
+        const viewer_tag* cam = glb_viewer[presented_player()];
         for (const LLNODE_tag* n = Drone_List()->first; n != nullptr; n = n->next) {
             const Drone_tag* d = reinterpret_cast<const Drone_tag*>(n);
             ++count;
@@ -1858,22 +1862,23 @@ std::array<float, 16> view_projection(const MATRIX& cam, float fov_deg, float as
 void draw_team_ids(nf::ui::DrawList& hud, const nf::ui::Canvas& canvas, const FrameParams& frame, const _VECTOR& eye) {
     using namespace nf::solo_arena;
     using namespace nf::ui;
-    const obj_tag* player = live_agent(kHuman);
+    const obj_tag* player = live_agent(local_human());
     if (player == nullptr) return;
 
     constexpr TextStyle style{Face::Sans, 27.0f, 700};
     const auto& m = frame.view_proj;
-    for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
-        obj_tag* bot = live_agent(slot);
-        if (bot == nullptr) continue;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        obj_tag* agent = live_agent(slot);
+        if (agent == nullptr || agent == player) continue;
         _VECTOR head{};
-        NDrone2_GetHeadPosOld(bot, &head, nullptr);
+        if (human_slot(slot)) Player_GetHeadPos(&head, agent, nullptr);
+        else NDrone2_GetHeadPosOld(agent, &head, nullptr);
         const float z = head.x * m[3] + head.y * m[7] + head.z * m[11] + m[15];
         if (!(z > frame.z_near && z < 100.0f)) continue;
         const float x = (head.x * m[0] + head.y * m[4] + head.z * m[8] + m[12]) / z;
         const float y = (head.x * m[1] + head.y * m[5] + head.z * m[9] + m[13]) / z;
         if (!(std::abs(x) < 1.0f && std::abs(y) < 1.0f)) continue;
-        if (!Collide_LineOfSight(&head, &eye, bot->cel, bot, player, 0x623)) continue;
+        if (!Collide_LineOfSight(&head, &eye, agent->cel, agent, player, 0x623)) continue;
 
         const std::wstring name = nf::ui::widen(agent_name(slot));
         const float cx = canvas_x(canvas, (x + 1.0f) * 0.5f * float(canvas.win_w));
@@ -2357,7 +2362,7 @@ int nf_app_main(int argc, wchar_t** argv) {
         const auto on_level_loaded = [&]() {
             interp.reset();  // a fase nova não se interpola com a anterior (um corte)
             if (ResetMap_IsSoloArena()) {
-                if (glb_players[0] == nullptr) throw std::runtime_error("Solo arena did not find a player spawn.");
+                if (glb_players[presented_player()] == nullptr) throw std::runtime_error("Solo arena did not find a player spawn.");
             } else {
                 ResetMap_SetSoloArena(0);
                 nf::set_card(folder_card.get());
@@ -2390,11 +2395,11 @@ int nf_app_main(int argc, wchar_t** argv) {
             first_load = false;
             // O Player_Init liga a câmera 0 (Camera_Enable); sem ponto de partida não há jogador e a
             // câmera livre é a única.
-            if (glb_players[0] == nullptr) Camera_Enable(0, 1, 1, nullptr);
-            if (opt.has_at && glb_players[0] != nullptr) {
+            if (glb_players[presented_player()] == nullptr) Camera_Enable(uint32_t(presented_player()), 1, 1, nullptr);
+            if (opt.has_at && glb_players[presented_player()] != nullptr) {
                 _VECTOR pos{opt.at[0], opt.at[1], opt.at[2], 1.0f};
                 _VECTOR rot{0.0f, opt.at[3], 0.0f, 0.0f};
-                Player_StandAtNewPosition(glb_players[0], &pos, &rot, glb_players[0]->unknown_f6);
+                Player_StandAtNewPosition(glb_players[presented_player()], &pos, &rot, glb_players[presented_player()]->unknown_f6);
             }
             loaded = true;
             // Num recomeço pela missão fracassada (Mission_Update, no lugar do menu de fim de missão) o
@@ -2476,8 +2481,8 @@ int nf_app_main(int argc, wchar_t** argv) {
                 }
                 // --weapon: as armas pedidas, pelo caminho de uma arma apanhada (Player_EquipWeapon) e da troca
                 // (next_weapon, a primeira da lista).
-                if (!opt.give_weapons.empty() && glb_players[0] != nullptr && glb_players[0]->data != nullptr) {
-                    BLData* gb = static_cast<BLData*>(glb_players[0]->data);
+                if (!opt.give_weapons.empty() && glb_players[presented_player()] != nullptr && glb_players[presented_player()]->data != nullptr) {
+                    BLData* gb = static_cast<BLData*>(glb_players[presented_player()]->data);
                     for (const int gw : opt.give_weapons) {
                         const int w = gw < 0 ? -gw : gw;
                         if (w <= 0 || w >= kWeaponSlots) continue;
@@ -2495,7 +2500,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                         Player_EquipWeapon(gb, int16_t(w), wd->clip);
                         gb->ammo[wd->ammo_type] = 100;
                     }
-                    if (opt.give_weapons.front() > 0) anim_of(glb_players[0])->next_weapon = int8_t(opt.give_weapons.front());
+                    if (opt.give_weapons.front() > 0) anim_of(glb_players[presented_player()])->next_weapon = int8_t(opt.give_weapons.front());
                 }
             }
             start_pending_level();
@@ -2640,14 +2645,14 @@ int nf_app_main(int argc, wchar_t** argv) {
 
             // Com --screenshot a entrada é ignorada: a janela aparece na frente e um clique ou uma tecla
             // mudaria a captura (o jogador recebe só as teclas de --hold e --use).
-            viewer_tag* const view0 = glb_viewer[0];
-            bool free_cam = prefer_free_cam || glb_players[0] == nullptr;
+            viewer_tag* const view0 = glb_viewer[presented_player()];
+            bool free_cam = prefer_free_cam || glb_players[presented_player()] == nullptr;
             bool want_shot = false;
             float mdx = 0.0f, mdy = 0.0f, wheel = 0.0f;
             g_psi_keyboard_mouse.active = false;
             nf::g_pad_enabled = scripted || window.focused();
             // --open-menu-page: a pausa e a página pedida, meio segundo depois da carga.
-            if (opt.open_menu_page != 0 && !menu_page_opened && glb_players[0] != nullptr &&
+            if (opt.open_menu_page != 0 && !menu_page_opened && glb_players[presented_player()] != nullptr &&
                 GameState.ticks - loaded_frame >= 30 && MenuManager_GetStatus() == 0) {
                 menu_page_opened = true;
                 MenuManager_Create(0x80000002u, 0x4000004b, 0, 0, 0x1e, 1, 3);
@@ -2701,7 +2706,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                     prefer_free_cam = !prefer_free_cam;
                     // A câmera livre começa onde o jogador está olhando.
                     if (prefer_free_cam && !free_cam && view0 != nullptr) cam.from_matrix(view0->camera);
-                    free_cam = prefer_free_cam || glb_players[0] == nullptr;
+                    free_cam = prefer_free_cam || glb_players[presented_player()] == nullptr;
                 }
                 const bool space = window.key_pressed(key::Space);
                 want_shot = window.key_pressed(key::F12);
@@ -2744,7 +2749,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                     use_door_in_front(cam);
                 }
             }
-            if (scripted && (glb_players[0] != nullptr || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0)) {
+            if (scripted && (glb_players[presented_player()] != nullptr || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0)) {
                 // Capturas: só o roteiro de --input, e E nos primeiros ticks com --use (também com a
                 // câmera livre, para filmar o jogador de fora).
                 g_psi_keyboard_mouse.active = true;
@@ -2881,7 +2886,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                         sx = std::clamp(float(wp->rx) / 32767.0f, -1.0f, 1.0f);
                         sy = std::clamp(float(wp->ry) / 32767.0f, -1.0f, 1.0f);
                     }
-                    g_wheel.frame(ui_dt, held, wdx, wdy, sx, sy, glb_players[0]);
+                    g_wheel.frame(ui_dt, held, wdx, wdy, sx, sy, glb_players[presented_player()]);
                     if (g_wheel.open()) {
                         g_psi_keyboard_mouse.look_dx = 0.0f;
                         g_psi_keyboard_mouse.look_dy = 0.0f;
@@ -2923,7 +2928,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             const auto zoomed_fov = [&](float fov_deg) {
                 float z = view0 != nullptr ? view0->lod_scale : 1.0f;
                 if (!(z >= 1.0f)) z = 1.0f;
-                z = std::min(z, 64.0f) * ads_view_zoom();
+                z = std::min(z, 64.0f) * ads_view_zoom(presented_player());
                 if (z <= 1.0f) return fov_deg;
                 return XMConvertToDegrees(2.0f * nf::fm::atan(nf::fm::tan(XMConvertToRadians(fov_deg) * 0.5f) / z));
             };
@@ -2936,13 +2941,13 @@ int nf_app_main(int argc, wchar_t** argv) {
             if (view0 != nullptr && free_cam) {
                 // Só no port: na câmera livre o corpo do jogador aparece (o jogo o esconde da câmera
                 // dele; Player_Update volta a esconder a cada tick).
-                if (glb_players[0] != nullptr) View_SetDrawInAllViews(glb_players[0]);
+                if (glb_players[presented_player()] != nullptr) View_SetDrawInAllViews(glb_players[presented_player()]);
                 set_game_camera(view0, cam, fov, aspect);
                 const auto updater = view0->updater;
                 view0->updater = nullptr;
-                Camera_Update(0);
+                Camera_Update(uint16_t(presented_player()));
                 view0->updater = updater;
-                Camera_CheckLocation(0);
+                Camera_CheckLocation(uint16_t(presented_player()));
             } else if (view0 != nullptr) {
                 view0->fov = XMConvertToRadians(fov);
                 view0->aspect = aspect;
@@ -2964,7 +2969,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 Game_Draw();
                 tick_screen_blur = g_psi_frame.screen_blur;
                 tick_to_draw = false;
-                gfx.collect_frame(scene_cam != nullptr ? scene_cam : glb_viewer[0], draws);
+                gfx.collect_frame(scene_cam != nullptr ? scene_cam : glb_viewer[presented_player()], draws);
                 ui_hd.after_collect(renderer);
                 frame_ready = true;
                 if (interp_mode) {
@@ -3038,12 +3043,12 @@ int nf_app_main(int argc, wchar_t** argv) {
                 // Player_Update o aplicará), na câmera e nos desenhos presos a ela (a lista 2: a arma e o clarão). Só
                 // jogando em primeira pessoa, sem câmera de script, sem menu e com o jogador olhando pelo mouse.
                 if (vs.instant_mouse_look && !free_cam && scene_cam == nullptr && MenuManager_GetStatus() == 0 &&
-                    glb_players[0] != nullptr) {
+                    glb_players[presented_player()] != nullptr) {
                     bool yaw_ok = false, pitch_ok = false, aiming = false;
                     float zoom = 1.0f;
-                    if (Player_PortMouseLookGate(glb_players[0], &yaw_ok, &pitch_ok, &aiming, &zoom)) {
+                    if (Player_PortMouseLookGate(glb_players[presented_player()], &yaw_ok, &pitch_ok, &aiming, &zoom)) {
                         float py = 0.0f, pp = 0.0f;
-                        psiInput_PeekMouseLook(0, &py, &pp, aiming, zoom);
+                        psiInput_PeekMouseLook(presented_player(), &py, &pp, aiming, zoom);
                         const float rest = interp.cut() ? 0.0f : 1.0f - std::clamp(alpha, 0.0f, 1.0f);
                         const float dyaw = (yaw_ok ? py : 0.0f) + rest * rec_mouse_yaw;
                         const float dpitch = (pitch_ok ? pp : 0.0f) + rest * rec_mouse_pitch;
@@ -3139,8 +3144,8 @@ int nf_app_main(int argc, wchar_t** argv) {
                 // Só do PC: numa janela mais larga que 4:3, uma luneta do HUD (as panes 6, 11, 17, 18 e 19, que no PS2 cobrem
                 // a tela inteira, aqui a área 4:3 em peças) ganha faixas pretas dos lados: com o zoom agora desenhado, o mundo
                 // aproximado apareceria fora dela. Fora de uma cena com câmera.
-                if (modern.available() && scene_cam == nullptr && glb_players[0] != nullptr && glb_players[0]->data != nullptr) {
-                    const auto* hb = static_cast<const BLData*>(glb_players[0]->data);
+                if (modern.available() && scene_cam == nullptr && glb_players[presented_player()] != nullptr && glb_players[presented_player()]->data != nullptr) {
+                    const auto* hb = static_cast<const BLData*>(glb_players[presented_player()]->data);
                     const auto* hud = static_cast<const HUDINFO_tag*>(hb->hud);
                     bool scope = false;
                     for (const uint32_t pane : {kHudSight, kHudCamera, kHudOICW, kHudRonin, kHudLaser}) {

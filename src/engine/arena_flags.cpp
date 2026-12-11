@@ -45,7 +45,7 @@ bool ready() {
 void notice(PcText label, Team team, uint32_t sound) {
     if (char* message = Txt_GetStringFromHeap(0)) {
         std::snprintf(message, kStringHeapSize, PcText_Get(label), team_name(team));
-        Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+        Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
     }
     Sound_Play(sound, 100.0f, 0, 0);
 }

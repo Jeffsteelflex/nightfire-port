@@ -40,22 +40,37 @@
 
 namespace nf::solo_arena {
 
-int Rules::bot_count() const {
-    return int(std::count_if(bots.begin(), bots.end(), [](const BotSettings& bot) { return bot.enabled; }));
+unsigned Rules::occupied_slots() const {
+    unsigned slots = 0;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (occupied(slot)) slots |= slot_bit(slot);
+    }
+    return slots;
 }
 
-bool Rules::has_opposing_bot() const {
-    return std::any_of(bots.begin(), bots.end(), [](const BotSettings& bot) { return bot.enabled && !bot.teammate; });
+int Rules::bot_count() const {
+    return std::popcount(occupied_slots() & ~kHumanMask);
+}
+
+bool Rules::has_opponents(unsigned slots) const {
+    slots &= occupied_slots();
+    if (!team_game()) return std::popcount(slots) >= 2;
+    bool mi6 = false, phoenix = false;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if ((slots & slot_bit(slot)) == 0) continue;
+        mi6 |= roster[slot].team == Team::MI6;
+        phoenix |= roster[slot].team == Team::Phoenix;
+    }
+    return mi6 && phoenix;
 }
 
 Team Rules::team_of(int slot) const {
-    if (!team_game()) return Team::None;
-    return slot == kHuman || bots[slot - kFirstBot].teammate ? player_team : opposing_team(player_team);
+    return team_game() && occupied(slot) ? roster[slot].team : Team::None;
 }
 
 const char* team_name(Team team) { return team == Team::MI6 ? "MI6" : "Phoenix"; }
 
-void Round::begin(const Rules& rules) {
+void Round::begin(const Rules& rules, unsigned available_slots) {
     *this = {};
     scenario = rules.scenario;
     score_limit = std::clamp(rules.score_limit, 1, 120);
@@ -63,10 +78,18 @@ void Round::begin(const Rules& rules) {
     if (assault_game() && duration_minutes == 0) duration_minutes = kAssaultMinutes;
     remaining_ticks_ = float(duration_minutes * 60 * 60);
     life_limit = std::clamp(rules.lives, 1, 120);
-    participants = 1u << kHuman;
+    team_game_ = rules.team_game();
+    participants = rules.occupied_slots() & available_slots;
+    spawn_index.fill(-1);
+    teams.fill(Team::None);
     for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (!participates(slot)) continue;
         teams[slot] = rules.team_of(slot);
-        if (slot >= kFirstBot && rules.bots[slot - kFirstBot].enabled) participants |= 1u << slot;
+        if (team_game_ && teams[slot] == Team::None) participants &= ~slot_bit(slot);
+    }
+    const unsigned humans = participants & kHumanMask;
+    if (rules.end_top_agent_on_solo_elimination && std::has_single_bit(humans)) {
+        solo_elimination_slot_ = std::countr_zero(humans);
     }
     if (assassination_game() && std::popcount(participants) > 1) {
         assassin = choose_role(kNoAgent);
@@ -90,16 +113,17 @@ int Round::choose_role(int exclude, int recently_dead) const {
 }
 
 bool Round::participates(int slot) const {
-    return unsigned(slot) < kAgentCount && (participants & (1u << slot)) != 0;
+    return (participants & slot_bit(slot)) != 0;
 }
 
 bool Round::opponents(int first, int second) const {
     return participates(first) && participates(second) && first != second && (!team_game() || teams[first] != teams[second]);
 }
 
-int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[slot]); }
+int Round::lives_left(int slot) const { return participates(slot) ? std::max(0, life_limit - deaths[slot]) : 0; }
 
 int Round::standing_score(int slot) const {
+    if (!participates(slot)) return 0;
     if (top_agent()) return lives_left(slot);
     if (capture_the_flag() || espionage_game() || assault_game() || goldeneye_game()) return captures[slot];
     if (assassination_game()) return role_points[slot];
@@ -141,8 +165,10 @@ void Round::check_score() {
         }
         if (std::has_single_bit(survivors) && std::popcount(participants) > 1) {
             finish(FinishReason::LastStanding, std::countr_zero(survivors), Team::None);
-        } else if (eliminated(kHuman)) {
-            // A solo match ends when its only local player has used their last life.
+        } else if (survivors == 0) {
+            finish(FinishReason::OutOfLives, kNoAgent, Team::None);
+        } else if (eliminated(solo_elimination_slot_)) {
+            // A partida solo termina quando o único humano perde a última vida.
             finish(FinishReason::OutOfLives, leading_agent(0), Team::None);
         }
         return;
@@ -283,13 +309,16 @@ Rules match_rules;
 constexpr int kMaxSpawnPoints = 64;
 constexpr float kMinSpawnDistanceSq = 2.0f;  // MP_GetSpawnPoint
 std::array<Spawn, kMaxSpawnPoints> spawn_points;
+std::array<Spawn, kMaxHumans> initial_spawns{};
+int presented_human = kDefaultHuman;
+bool started = false;
 int spawn_count;
-bool bot_enabled;
+bool competitive;
 std::array<int, kAgentCount> killers;
 std::array<obj_tag*, kMaxBots> arena_bots;
 
 bool supports_bot() {
-    if (match_rules.bot_count() == 0 || GameState.level_file == kRavine) return false;
+    if (GameState.level_file == kRavine || AINetwork.path_count == 0) return false;
     return std::any_of(AINetwork.paths, AINetwork.paths + AINetwork.path_count, [](const AIPath_tag& path) {
         return (path.flags & 0xd) == 0 && path.node_count != 0;
     });
@@ -346,8 +375,8 @@ int choose_spawn(int slot) {
 }
 
 void spawn_bot(int slot) {
-    const int index = slot - kFirstBot;
-    const BotSettings& settings = match_rules.bots[index];
+    const int index = bot_index(slot);
+    const ParticipantConfig& settings = match_rules.roster[slot];
     const int point = choose_spawn(slot);
     if (point < 0) {
         match.respawn[slot] = 60.0f;
@@ -376,44 +405,64 @@ void spawn_bot(int slot) {
     bots::spawn(drone, slot);
 }
 
+obj_tag* agent_object(int slot) {
+    if (!match.participates(slot)) return nullptr;
+    return human_slot(slot) ? glb_players[slot] : arena_bots[bot_index(slot)];
+}
+
 void record_death(int victim) {
     const bool eliminated = match.eliminate(victim, killers[victim]);
     if (eliminated) bots::record_death(victim, killers[victim]);
     killers[victim] = kNoAgent;
     if (!eliminated) return;
-    obj_tag* agent = victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot];
+    obj_tag* agent = agent_object(victim);
     if (match.goldeneye_game()) goldeneye::on_death(victim);
     else if (match.espionage_game()) espionage::drop_disc(victim, agent);
     else if (match.capture_the_flag()) ctf::drop_carried_flag(victim, agent);
-    if (victim == kHuman) return;
+    if (victim == local_human()) return;
     char* message = Txt_GetStringFromHeap(0);
     if (message == nullptr) return;
     std::snprintf(message, kStringHeapSize, PcText_Get(PcText::ArenaAgentDied), agent_name(victim));
-    Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+    Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
 }
 
-void respawn_player() {
-    obj_tag* obj = glb_players[kHuman];
-    BLData* player = bloke_of(obj);
-    const int point = choose_spawn(kHuman);
-    if (point < 0 && spawn_count != 0) {
-        match.respawn[kHuman] = 60.0f;
+bool spawn_player(int slot, const Spawn* fallback = nullptr) {
+    const int point = choose_spawn(slot);
+    if (point < 0 && fallback == nullptr) return false;
+    Spawn spawn = point >= 0 ? spawn_points[point] : *fallback;
+    level_tag params{};
+    if (Player_Init(int16_t(slot), &spawn.pos, &spawn.rot, &params) == nullptr) return false;
+    match.spawn_index[slot] = point;
+    initial_spawns[slot] = spawn;
+    return true;
+}
+
+void respawn_player(int slot) {
+    obj_tag* obj = agent_object(slot);
+    if (obj == nullptr) {
+        if (!spawn_player(slot)) match.respawn[slot] = 60.0f;
         return;
     }
-    Spawn spawn = point >= 0 ? spawn_points[point] : Spawn{g_player_init_call.pos, g_player_init_call.rot, 0};
-    match.spawn_index[kHuman] = point;
+    BLData* player = bloke_of(obj);
+    const int point = choose_spawn(slot);
+    if (point < 0 && spawn_count != 0) {
+        match.respawn[slot] = 60.0f;
+        return;
+    }
+    Spawn spawn = point >= 0 ? spawn_points[point] : initial_spawns[slot];
+    match.spawn_index[slot] = point;
     obj->type = 3;
     obj->created = GameState.frame;
     player->armour = 0.0f;
     player->air = 100.0f;
-    player->health_shown = float(match_rules.player_health);
+    player->health_shown = float(match_rules.roster[slot].health);
     player->pitch = player->pitch_target = 0.0f;
     player->look_state = 3;
     player->grapple_obj = nullptr;
     player->grapple_wait = 0;
     player->unknown_15c = 0;
     player->move_locked = 0;
-    Player_SetHealth(player, float(match_rules.player_health));
+    Player_SetHealth(player, float(match_rules.roster[slot].health));
     Player_StandAtNewPosition(obj, &spawn.pos, &spawn.rot, 0);
     AnimScriptAdd(obj, 0x60001d4);
     Player_ResetSoloArenaLoadout(obj);
@@ -439,35 +488,43 @@ void register_spawn(const _VECTOR& pos, const _VECTOR& rot, uint16_t group) {
 int spawn_point_count() { return spawn_count; }
 int spawn_group(int index) { return index >= 0 && index < spawn_count ? spawn_points[index].group : -1; }
 
-bool active() { return bot_enabled && ResetMap_IsSoloArena(); }
+int local_human() { return presented_human; }
+
+void set_local_human(int slot) {
+    if (human_slot(slot)) presented_human = slot;
+}
+
+bool session_started() { return started && ResetMap_IsSoloArena(); }
+bool active() { return competitive && session_started(); }
 
 int agent_slot(const obj_tag* obj) {
     if (obj == nullptr || !ResetMap_IsSoloArena()) return kNoAgent;
-    if (obj == glb_players[kHuman]) return kHuman;
-    const auto slot = std::find(arena_bots.begin(), arena_bots.end(), obj);
-    return slot != arena_bots.end() ? int(slot - arena_bots.begin()) + kFirstBot : kNoAgent;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (obj == agent_object(slot)) return slot;
+    }
+    return kNoAgent;
 }
 
-bool is_bot(const obj_tag* obj) { return agent_slot(obj) >= kFirstBot; }
+bool is_bot(const obj_tag* obj) { return bot_slot(agent_slot(obj)); }
 
 void bot_removed(const obj_tag* obj) {
     const int slot = agent_slot(obj);
-    if (slot < kFirstBot) return;
+    if (!bot_slot(slot)) return;
     if (match.respawn[slot] == 0.0f) record_death(slot);
-    arena_bots[slot - kFirstBot] = nullptr;
+    arena_bots[bot_index(slot)] = nullptr;
 }
 
 obj_tag* live_agent(int slot) {
-    if (unsigned(slot) >= kAgentCount || !ResetMap_IsSoloArena() || match.eliminated(slot)) return nullptr;
-    obj_tag* obj = slot == kHuman ? glb_players[kHuman] : arena_bots[slot - kFirstBot];
-    if (obj == nullptr || (obj->life & 1) != 0) return nullptr;
-    if (slot == kHuman) return obj->type == 3 && bloke_of(obj)->health > 0.0f ? obj : nullptr;
+    if (!ResetMap_IsSoloArena() || !match.participates(slot) || match.eliminated(slot)) return nullptr;
+    obj_tag* obj = agent_object(slot);
+    if (obj == nullptr || obj->data == nullptr || (obj->life & 1) != 0) return nullptr;
+    if (human_slot(slot)) return obj->type == 3 && bloke_of(obj)->health > 0.0f ? obj : nullptr;
     return obj->type == 2 && static_cast<const Drone_tag*>(obj->data)->health > 0.0f ? obj : nullptr;
 }
 
 const char* agent_name(int slot) {
-    if (slot >= kFirstBot && slot < kAgentCount) {
-        const uint32_t label = match_rules.bots[slot - kFirstBot].name_label;
+    if (valid_slot(slot)) {
+        const uint32_t label = match_rules.roster[slot].name_label;
         if (label != 0) {
             if (const char* name = Txt_BindLabel(label, 0)) return name;
         }
@@ -477,6 +534,7 @@ const char* agent_name(int slot) {
 
 const Round& round() { return match; }
 bool finished() { return active() && match.finished(); }
+int lethal_attacker(int slot) { return valid_slot(slot) ? killers[slot] : kNoAgent; }
 
 bool can_damage(const obj_tag* victim, const obj_tag* attacker) {
     if (!match.team_game() || match_rules.friendly_fire || victim == attacker) return true;
@@ -494,7 +552,7 @@ void kill_agent(int slot, int attacker) {
     obj_tag* obj = live_agent(slot);
     if (obj == nullptr) return;
     killers[slot] = attacker;
-    if (slot == kHuman) {
+    if (human_slot(slot)) {
         Player_SetHealth(bloke_of(obj), 0.0f);
         Player_CheckForDeath(obj, obj->type);
     } else {
@@ -538,8 +596,10 @@ void MP_ApplyDamage(obj_tag* obj, float damage, obj_tag* from) {
 
 void MP_Init() {
     using namespace nf::solo_arena;
-    match.begin(match_rules);
+    match = {};
     spawn_count = 0;
+    initial_spawns = {};
+    started = competitive = false;
     assault::reset();
     goldeneye::reset();
     ctf::reset();
@@ -547,7 +607,6 @@ void MP_Init() {
     bots::reset();
     hill::reset();
     uplink::reset();
-    bot_enabled = false;
     killers.fill(kNoAgent);
     arena_bots.fill(nullptr);
     if (!ResetMap_IsSoloArena()) {
@@ -563,31 +622,44 @@ void MP_Start() {
         pending_call("MP_Start");
         return;
     }
-    const Team team = match.teams[kHuman];
-    const auto end = spawn_points.begin() + spawn_count;
-    const auto marker = std::find_if(spawn_points.begin(), end, [team](const Spawn& spawn) {
-        return team == Team::None || spawn.group == uint16_t(team);
-    });
-    const bool have_marker = marker != end;
-    const Spawn fallback = have_marker ? *marker : Spawn{};
+    const unsigned occupied = match_rules.occupied_slots();
+    unsigned available = occupied;
+    if (match_rules.bot_count() == 0 || !supports_bot() || !match_rules.has_opponents(occupied)) available &= kHumanMask;
+    match.begin(match_rules, available);
+    const auto original_spawns = spawn_points;
+    const int original_count = spawn_count;
     ground_spawns();
-    const int point = choose_spawn(kHuman);
-    if (!have_marker) {
+    for (int slot = 0; slot < kMaxHumans; ++slot) {
+        if (!match.participates(slot)) continue;
+        const Team team = match.teams[slot];
+        const auto end = original_spawns.begin() + original_count;
+        const auto fallback = std::find_if(original_spawns.begin(), end, [team](const Spawn& spawn) {
+            return team == Team::None || spawn.group == uint16_t(team);
+        });
+        if (spawn_player(slot, !started && fallback != end ? &*fallback : nullptr)) {
+            started = true;
+        } else {
+            match.respawn[slot] = 60.0f;
+        }
+    }
+    if (!started) {
+        // Compatibilidade com fases que têm apenas o ponto de início de campanha.
+        if (match.participates(kDefaultHuman)) {
+            Player_Start();
+            if (glb_players[kDefaultHuman] != nullptr) {
+                started = true;
+                initial_spawns[kDefaultHuman] = {g_player_init_call.pos, g_player_init_call.rot, 0};
+                match.respawn[kDefaultHuman] = 0.0f;
+            }
+        }
+    }
+    competitive = started && spawn_count > 1 && match_rules.has_opponents(match.participants);
+    if (!competitive) {
         match.duration_minutes = 0;
-        Player_Start();
         return;
     }
-    level_tag params{};
-    Spawn spawn = point >= 0 ? spawn_points[point] : fallback;
-    if (Player_Init(kHuman, &spawn.pos, &spawn.rot, &params) == nullptr) return;
-    match.spawn_index[kHuman] = point;
-    bot_enabled = spawn_count > 1 && (!match.team_game() || match_rules.has_opposing_bot()) && supports_bot();
-    if (!bot_enabled) {
-        match.duration_minutes = 0;
-        return;
-    }
-    for (int i = 0; i < kMaxBots; ++i) {
-        if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
+    for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+        if (match.participates(slot)) match.respawn[slot] = FRAME_RATE_MUL;
     }
     if (match.assault_game()) assault::start_round();
     else if (match.goldeneye_game()) goldeneye::start();
@@ -600,9 +672,9 @@ void MP_Update() {
         pending_call("MP_Update");
         return;
     }
-    if (glb_players[kHuman] == nullptr || GS_IsPaused(-1) || match.finished()) return;
+    if (!session_started() || GS_IsPaused(-1) || match.finished()) return;
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
-        const obj_tag* bot = arena_bots[slot - kFirstBot];
+        const obj_tag* bot = arena_bots[bot_index(slot)];
         if (bot != nullptr && static_cast<const Drone_tag*>(bot->data)->health <= 0.0f && match.respawn[slot] == 0.0f) {
             record_death(slot);
         }
@@ -619,7 +691,7 @@ void MP_Update() {
     if (match.assault_game() && match.team_scores[int(match.defenders())] > defenders_before) {
         if (char* message = Txt_GetStringFromHeap(0)) {
             std::snprintf(message, kStringHeapSize, PcText_Get(PcText::ArenaTargetDefended), team_name(match.defenders()));
-            Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+            Text_AddMsg(int8_t(local_human()), 0, 1, message, 0, 180);
         }
     }
     if (match.assault_round != previous_round) {
@@ -639,16 +711,22 @@ void MP_Update() {
                 obj->flags &= ~0x10u;
             }
         }
-        obj_tag* human = glb_players[kHuman];
-        Car_PlayerHasDied(human);
-        GunImp_PlayerHasDied(human);
-        GT_PlayerHasDied(human);
+        for (int slot = 0; slot < kMaxHumans; ++slot) {
+            if (obj_tag* human = agent_object(slot)) {
+                Car_PlayerHasDied(human);
+                GunImp_PlayerHasDied(human);
+                GT_PlayerHasDied(human);
+            }
+        }
         assault::start_round();
     }
-    if ((due & (1u << kHuman)) != 0) respawn_player();
-    for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
-        if ((due & (1u << slot)) == 0) continue;
-        obj_tag*& bot = arena_bots[slot - kFirstBot];
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if ((due & slot_bit(slot)) == 0) continue;
+        if (human_slot(slot)) {
+            respawn_player(slot);
+            continue;
+        }
+        obj_tag*& bot = arena_bots[bot_index(slot)];
         if (bot != nullptr) {
             bot->life |= 1;
             bot = nullptr;
@@ -663,7 +741,8 @@ void MP_PlayerKilled(obj_tag* obj) {
         pending_call("MP_PlayerKilled");
         return;
     }
-    if (obj != nullptr && obj == glb_players[kHuman]) record_death(kHuman);
+    const int slot = agent_slot(obj);
+    if (human_slot(slot)) record_death(slot);
 }
 
 // [decomp] 0x00189730 MP_GetPlayerScore (Arena)
@@ -673,7 +752,7 @@ char* MP_GetPlayerScore(uint16_t player) {
         pending_call("MP_GetPlayerScore");
         return nullptr;
     }
-    if (player != kHuman) return nullptr;
+    if (!human_slot(player) || !round().participates(player)) return nullptr;
     char* numbers = Txt_GetStringFromHeap(0);
     if (numbers != nullptr) {
         const Round& match = round();
@@ -712,12 +791,12 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         return 0;
     }
     if (observer == nullptr) return 0;
-    static std::array<RADAROBJ, kMaxBots + kUplinkDishCount> contacts{};
+    static std::array<RADAROBJ, kAgentCount - 1 + kUplinkDishCount> contacts{};
     uint32_t count = 0;
-    for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
-        const obj_tag* bot = live_agent(slot);
-        if (bot == nullptr || bot == observer) continue;
-        const auto& row = bot->matrix.m[3];
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        const obj_tag* agent = live_agent(slot);
+        if (agent == nullptr || agent == observer) continue;
+        const auto& row = agent->matrix.m[3];
         RADAROBJ& contact = contacts[count++];
         contact.pos = {row[0], row[1], row[2], row[3]};
         contact.icon = 0;

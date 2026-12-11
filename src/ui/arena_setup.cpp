@@ -142,7 +142,7 @@ void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std
     setup_.rules.weapon_set = std::clamp(resume.rules.weapon_set, 0, std::max(0, int(weapon_sets_.size()) - 1));
     go(Page::Map, int(map - maps_.begin()));
     go(Page::Scenario, int(scenario - scenarios_.begin()));
-    if (resume.rules.team_game()) go(Page::Team, resume.rules.player_team == Team::MI6 ? 0 : 1);
+    if (resume.rules.team_game()) go(Page::Team, resume.rules.roster[nf::solo_arena::kDefaultHuman].team == Team::MI6 ? 0 : 1);
     go(Page::Character);
     go(Page::Handicap, 1);
     go(Page::Options);
@@ -199,7 +199,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::BotCharacter:
             return choices(characters_, BotCharacter, 0);
         case Page::Handicap: {
-            const int bonus = rules.player_health - 100;
+            const int bonus = rules.roster[nf::solo_arena::kDefaultHuman].health - 100;
             const std::wstring value = (bonus > 0 ? L"+" : L"") + std::to_wstring(bonus);
             return {{text(PcText::ArenaHandicap), PlayerHealth, value, text(PcText::ArenaHandicapHelp)},
                     {text(PcText::ArenaContinue), Next}};
@@ -207,10 +207,12 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Options: {
             const int count = rules.bot_count();
             const auto bot_count = std::to_wstring(count) + L" / " + std::to_wstring(solo_arena::kMaxBots);
-            const bool waiting_for_opponent = rules.team_game() ? !rules.has_opposing_bot() :
-                                              (rules.hill_game() || rules.top_agent() || rules.assassination_game()) && count == 0;
+            const unsigned available = rules.occupied_slots() & (ravine ? solo_arena::kHumanMask : ~0u);
+            const bool competitive = rules.has_opponents(available);
+            const bool needs_opponent = rules.team_game() || rules.hill_game() || rules.top_agent() || rules.assassination_game();
+            const bool waiting_for_opponent = needs_opponent && !competitive;
             const PcText missing_opponent = rules.team_game() ? PcText::ArenaNeedsOpponent : PcText::ArenaNeedsBot;
-            const PcText launch = ravine || (!rules.team_game() && count == 0) ? PcText::ArenaExplore : PcText::ArenaStart;
+            const PcText launch = competitive ? PcText::ArenaStart : PcText::ArenaExplore;
             return {{text(launch), waiting_for_opponent ? Locked : Start,
                      waiting_for_opponent ? text(PcText::ArenaUnavailable) : L"",
                      waiting_for_opponent ? text(missing_opponent) : L""},
@@ -225,9 +227,9 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Bots: {
             std::vector<Row> list;
             for (uint32_t i = 0; i < rules.bots.size(); ++i) {
-                const auto& bot = rules.bots[i];
+                const auto& bot = rules.roster[solo_arena::bot_participant(int(i))];
                 const Entry& character = bot_character(bot);
-                const auto team = rules.team_game() ? widen(team_name(rules.team_of(int(i) + solo_arena::kFirstBot))) : L"";
+                const auto team = rules.team_game() ? widen(team_name(bot.team)) : L"";
                 list.push_back({L"Bot " + std::to_wstring(i + 1), BotSlot, bot.enabled ? character.title : toggle(false),
                                 team, character.image, i});
             }
@@ -235,8 +237,9 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         }
         case Page::BotSettings: {
             const auto& bot = rules.bots[bot_slot_];
-            std::vector<Row> list{{text(PcText::ArenaPlaying), BotEnabled, toggle(bot.enabled)},
-                    {text(PcText::ArenaHealth), BotHealth, std::to_wstring(bot.health)},
+            const auto& agent = rules.roster[solo_arena::bot_participant(bot_slot_)];
+            std::vector<Row> list{{text(PcText::ArenaPlaying), BotEnabled, toggle(agent.enabled)},
+                    {text(PcText::ArenaHealth), BotHealth, std::to_wstring(agent.health)},
                     {text(PcText::ArenaMoveSpeed), BotMoveSpeed, text(kSpeedLabels[bot.move_speed])},
                     {text(PcText::ArenaPersonality), BotPersonality, text(kPersonalityLabels[size_t(bot.personality)])},
                     {text(PcText::ArenaAggression), BotAggression, text(kAggressionLabels[bot.aggression])},
@@ -244,7 +247,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                     {text(PcText::ArenaReaction), BotReaction, std::to_wstring(bot.reaction) + L"%"},
                     {text(PcText::ArenaRecovery), BotRecovery, std::to_wstring(bot.recovery) + L"%"}};
             if (rules.team_game()) {
-                const Team team = rules.team_of(bot_slot_ + solo_arena::kFirstBot);
+                const Team team = agent.team;
                 list.insert(list.begin() + 1, {text(PcText::ArenaBotTeam), BotTeam, widen(team_name(team))});
             }
             return list;
@@ -339,9 +342,8 @@ solo_arena::Launch ArenaSetup::quick_game() {
     launch.rules.duration_minutes = 10;
     constexpr std::array<unsigned, 3> characters{1, 3, 2};
     for (size_t slot = 0; slot < characters.size(); ++slot) {
-        auto& bot = launch.rules.bots[slot];
+        auto& bot = launch.rules.roster[solo_arena::bot_participant(int(slot))];
         bot.enabled = true;
-        bot.teammate = false;
         const auto variant = std::find_if(characters_.begin(), characters_.end(), [&](const Entry& entry) {
             return entry.id == characters[slot] && entry.skin != 0;
         });
@@ -381,27 +383,35 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
                 setup_.rules.duration_minutes = solo_arena::kAssaultMinutes;
             }
             if (setup_.rules.team_game()) {
-                go(Page::Team, setup_.rules.player_team == Team::MI6 ? 0 : 1);
+                go(Page::Team, setup_.rules.roster[nf::solo_arena::kDefaultHuman].team == Team::MI6 ? 0 : 1);
             } else {
                 go(Page::Character);
             }
             break;
         }
-        case PlayerTeam:
-            setup_.rules.player_team = Team(row.id);
+        case PlayerTeam: {
+            auto& roster = setup_.rules.roster;
+            auto& player = roster[solo_arena::kDefaultHuman];
+            if (player.team != Team(row.id)) {
+                for (int slot = solo_arena::kFirstBot; slot < solo_arena::kAgentCount; ++slot) {
+                    roster[slot].team = solo_arena::opposing_team(roster[slot].team);
+                }
+                player.team = Team(row.id);
+            }
             go(Page::Character);
             break;
+        }
         case Character: go(Page::Handicap); break;
         case Bots: go(Page::Bots); break;
         case BotSlot:
             bot_slot_ = int(row.id);
-            go(Page::BotCharacter, int(&bot_character(setup_.rules.bots[bot_slot_]) - characters_.data()));
+            go(Page::BotCharacter, int(&bot_character(setup_.rules.roster[solo_arena::bot_participant(bot_slot_)]) - characters_.data()));
             break;
         case BotCharacter: {
             const auto character = std::find_if(characters_.begin(), characters_.end(),
                                                 [&](const Entry& entry) { return entry.id == row.id; });
             if (character != characters_.end()) {
-                auto& bot = setup_.rules.bots[bot_slot_];
+                auto& bot = setup_.rules.roster[solo_arena::bot_participant(bot_slot_)];
                 bot.skin = character->skin;
                 bot.name_label = character->name_label;
                 go(Page::BotSettings);
@@ -427,9 +437,10 @@ bool ArenaSetup::adjustable(Action action) { return action >= Action::PlayerHeal
 void ArenaSetup::adjust(Action action, int direction) {
     auto& rules = setup_.rules;
     auto& bot = rules.bots[bot_slot_];
+    auto& agent = rules.roster[solo_arena::bot_participant(bot_slot_)];
     switch (action) {
-        case Action::PlayerHealth: rules.player_health = next_value(kHealth, rules.player_health, direction); break;
-        case Action::BotHealth: bot.health = next_value(kHealth, bot.health, direction); break;
+        case Action::PlayerHealth: rules.roster[nf::solo_arena::kDefaultHuman].health = next_value(kHealth, rules.roster[nf::solo_arena::kDefaultHuman].health, direction); break;
+        case Action::BotHealth: agent.health = next_value(kHealth, agent.health, direction); break;
         case Action::BotMoveSpeed: bot.move_speed = std::clamp(bot.move_speed + direction, 0, 4); break;
         case Action::BotAggression: bot.aggression = std::clamp(bot.aggression + direction, 0, 4); break;
         case Action::BotAccuracy: bot.accuracy = std::clamp(bot.accuracy + direction, 0, 4); break;
@@ -446,8 +457,8 @@ void ArenaSetup::adjust(Action action, int direction) {
             if (rules.assault_game() && rules.duration_minutes == 0) rules.duration_minutes = 1;
             break;
         case Action::Lives: rules.lives = next_value(kMatchLimits, rules.lives, direction); break;
-        case Action::BotEnabled: bot.enabled = !bot.enabled; break;
-        case Action::BotTeam: bot.teammate = !bot.teammate; break;
+        case Action::BotEnabled: agent.enabled = !agent.enabled; break;
+        case Action::BotTeam: agent.team = solo_arena::opposing_team(agent.team); break;
         case Action::FriendlyFire: rules.friendly_fire = !rules.friendly_fire; break;
         case Action::Professional: rules.professional = !rules.professional; break;
         case Action::FixedGuns: rules.fixed_gun_emplacements = !rules.fixed_gun_emplacements; break;
@@ -623,7 +634,7 @@ solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& 
     return nav_.fire(Nav::Select) ? choose(list[focus_]) : solo_arena::Launch{};
 }
 
-const ArenaSetup::Entry& ArenaSetup::bot_character(const solo_arena::BotSettings& settings) const {
+const ArenaSetup::Entry& ArenaSetup::bot_character(const solo_arena::ParticipantConfig& settings) const {
     const auto entry = std::find_if(characters_.begin(), characters_.end(),
                                     [&](const Entry& character) { return character.skin == settings.skin; });
     return entry != characters_.end() ? *entry : characters_.front();
@@ -874,8 +885,8 @@ std::string ArenaSetup::describe() const {
     }
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bots " + std::to_string(setup_.rules.bot_count()) +
-           " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
-           std::to_string(setup_.rules.bots[bot_slot_].health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
+           " player_health " + std::to_string(setup_.rules.roster[nf::solo_arena::kDefaultHuman].health) + " bot_health " +
+           std::to_string(setup_.rules.roster[solo_arena::bot_participant(bot_slot_)].health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
            " spawn_mode " + std::to_string(int(setup_.rules.spawn_mode)) + preview;
 }
 
