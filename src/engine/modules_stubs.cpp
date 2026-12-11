@@ -54,14 +54,6 @@ void* BodyGlow_Create(obj_tag*) {
     pending_call("BodyGlow_Create");
     return nullptr;
 }
-bool MP_IsAssasin(obj_tag*) {
-    pending_call("MP_IsAssasin");
-    return false;
-}
-bool MP_IsTarget(obj_tag*) {
-    pending_call("MP_IsTarget");
-    return false;
-}
 NF_STUB(MP_ReSpawn, (obj_tag*, int16_t))
 NF_STUB(Camera_Orbit, (viewer_tag*, void*))
 NF_STUB(camera_track_XZ_pos_behind, (_VECTOR*, _VECTOR*, viewer_tag*, float, float))

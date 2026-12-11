@@ -1066,6 +1066,10 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                 }
             }
         }
+        if (rules.assassination_game()) {
+            std::fprintf(f, "arena assassin %d target %d score %d\n", match.assassin, match.target,
+                         match.standing_score(kHuman));
+        }
         if (rules.espionage_game()) {
             if (const obj_tag* disc = espionage::disc_object()) {
                 std::fprintf(f, "arena disc carrier %d location %d pos %.3f %.3f %.3f\n",

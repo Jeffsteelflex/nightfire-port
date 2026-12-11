@@ -26,6 +26,7 @@ constexpr uint32_t kTopAgentScenario = 0x10;
 constexpr uint32_t kDemolitionScenario = 0x20000040;
 constexpr uint32_t kProtectionScenario = 0x20000080;
 constexpr uint32_t kGoldenEyeScenario = 0x20000200;
+constexpr uint32_t kAssassinationScenario = 0x400;
 constexpr int kObjectiveScoreLimit = 10;
 constexpr int kAssaultMinutes = 10;
 constexpr uint32_t kIndustrialEspionageScenario = 0x20000100;
@@ -97,6 +98,7 @@ struct Rules {
     bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
     Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
     bool goldeneye_game() const { return scenario == kGoldenEyeScenario; }
+    bool assassination_game() const { return scenario == kAssassinationScenario; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
@@ -145,6 +147,9 @@ struct Round {
     std::array<float, kAgentCount> hill_ticks{};
     std::array<float, kAgentCount> uplink_ticks{};
     std::array<float, 2> uplink_team_ticks{};
+    std::array<int, kAgentCount> role_points{};
+    int assassin = kNoAgent;
+    int target = kNoAgent;
     int assault_round = 1;
 
     bool between_assault_rounds() const { return round_break_ticks_ > 0.0f; }
@@ -154,6 +159,7 @@ struct Round {
     bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
     Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
     bool goldeneye_game() const { return scenario == kGoldenEyeScenario; }
+    bool assassination_game() const { return scenario == kAssassinationScenario; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
@@ -181,6 +187,8 @@ private:
     int leading_agent(int minimum) const;
     void check_score();
     void finish(FinishReason reason, int winner, Team team);
+
+    int choose_role(int exclude, int recently_dead = kNoAgent) const;
 
     float remaining_ticks_ = 0.0f;
     float round_break_ticks_ = 0.0f;

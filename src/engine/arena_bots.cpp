@@ -172,6 +172,12 @@ void record_death(int slot, int killer) {
 }
 
 obj_tag* choose_opponent(Drone_tag* drone, int slot) {
+    if (round().assassination_game()) {
+        const int role = slot == round().assassin ? round().target : round().assassin;
+        if (role != slot) {
+            if (obj_tag* opponent = live_agent(role)) return opponent;
+        }
+    }
     if (round().goldeneye_game()) {
         for (int half = 0; half < 2; ++half) {
             const int holder = goldeneye::carrier(half);

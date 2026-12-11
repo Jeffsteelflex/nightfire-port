@@ -111,7 +111,7 @@ void ArenaResults::draw(DrawList& list, const Frame& frame) const {
 
     const bool objective = round.capture_the_flag() || round.hill_game() || round.uplink_game() ||
                            round.espionage_game() || round.top_agent() ||
-                           round.goldeneye_game();
+                           round.goldeneye_game() || round.assassination_game();
     const PcText points = round.top_agent() ? PcText::ArenaLivesLeft :
                           round.capture_the_flag() ? PcText::ArenaCaptures :
                           round.espionage_game() ? PcText::ArenaDeliveries :
@@ -181,6 +181,14 @@ void draw_arena_status(DrawList& list, const Canvas& canvas, const Tokens& tk, c
         char health[80];
         std::snprintf(health, sizeof(health), PcText_Get(PcText::ArenaTargetHealth), solo_arena::assault::target_percent());
         label += widen(health);
+    }
+    if (round.assassination_game() && (round.assassin == solo_arena::kHuman || round.target == solo_arena::kHuman)) {
+        if (!label.empty()) label += L"  ·  ";
+        char name[120];
+        const bool assassin = round.assassin == solo_arena::kHuman;
+        std::snprintf(name, sizeof(name), PcText_Get(assassin ? PcText::ArenaAssassinRole : PcText::ArenaTargetRole),
+                      solo_arena::agent_name(assassin ? round.target : round.assassin));
+        label += widen(name);
     }
     if (label.empty()) return;
     const float center = (canvas.left + canvas.right) * 0.5f;

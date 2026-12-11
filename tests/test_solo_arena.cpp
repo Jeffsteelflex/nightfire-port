@@ -296,3 +296,22 @@ TEST(goldeneye_awards_one_team_point_per_strike_and_credits_both_carriers) {
     match.score_strike(Team::MI6, {kHuman, kHuman});
     CHECK(match.standing_score(kHuman) == 2 && match.winning_team() == Team::MI6);
 }
+
+TEST(assassination_scores_role_kills_and_passes_the_assassin_role) {
+    Rules rules;
+    rules.scenario = kAssassinationScenario;
+    rules.bots[1].enabled = true;
+    rules.score_limit = 8;
+    Round match;
+    match.begin(rules);
+
+    const int assassin = match.assassin;
+    const int target = match.target;
+    CHECK(match.participates(assassin) && match.opponents(assassin, target));
+    CHECK(match.eliminate(target, assassin));
+    CHECK(match.standing_score(assassin) == 5 && match.score[assassin] == 1);
+    CHECK(match.assassin == assassin && match.target != target && match.target != assassin);
+    const int next_target = match.target;
+    CHECK(match.eliminate(assassin, next_target));
+    CHECK(match.standing_score(next_target) == 3 && match.assassin == next_target && match.target != next_target);
+}

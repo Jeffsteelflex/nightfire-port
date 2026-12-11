@@ -17,6 +17,7 @@ using solo_arena::kUplinkScenario;
 using solo_arena::kDemolitionScenario;
 using solo_arena::kProtectionScenario;
 using solo_arena::kGoldenEyeScenario;
+using solo_arena::kAssassinationScenario;
 using solo_arena::kIndustrialEspionageScenario;
 using solo_arena::kUplinkScoreLimit;
 using solo_arena::kHillScoreLimit;
@@ -158,6 +159,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                                      entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
                                      entry.id == kIndustrialEspionageScenario || entry.id == kDemolitionScenario ||
                                      entry.id == kProtectionScenario || entry.id == kGoldenEyeScenario ||
+                                     entry.id == kAssassinationScenario ||
                                      is_hill_scenario(entry.id));
             const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
@@ -196,7 +198,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             const int count = rules.bot_count();
             const auto bot_count = std::to_wstring(count) + L" / " + std::to_wstring(solo_arena::kMaxBots);
             const bool waiting_for_opponent = rules.team_game() ? !rules.has_opposing_bot() :
-                                              (rules.hill_game() || rules.top_agent()) && count == 0;
+                                              (rules.hill_game() || rules.top_agent() || rules.assassination_game()) && count == 0;
             const PcText missing_opponent = rules.team_game() ? PcText::ArenaNeedsOpponent : PcText::ArenaNeedsBot;
             const PcText launch = ravine || (!rules.team_game() && count == 0) ? PcText::ArenaExplore : PcText::ArenaStart;
             return {{text(launch), waiting_for_opponent ? Locked : Start,
@@ -250,6 +252,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                                 rules.espionage_game() ? PcText::ArenaEspionageRule :
                                 rules.assault_game() ? PcText::ArenaAssaultRule :
                                 rules.goldeneye_game() ? PcText::ArenaGoldenEyeRule :
+                                rules.assassination_game() ? PcText::ArenaAssassinationRule :
                                 rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
             const PcText limit = rules.assault_game() ? PcText::ArenaRoundsToWin : PcText::ArenaScoreLimit;
             return {{text(limit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
@@ -329,7 +332,7 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
             const auto score_limit = [](uint32_t scenario) {
                 if (scenario == kUplinkScenario) return kUplinkScoreLimit;
                 if (scenario == kDemolitionScenario || scenario == kProtectionScenario ||
-                    scenario == kGoldenEyeScenario) return solo_arena::kObjectiveScoreLimit;
+                    scenario == kGoldenEyeScenario || scenario == kAssassinationScenario) return solo_arena::kObjectiveScoreLimit;
                 return is_hill_scenario(scenario) ? kHillScoreLimit : solo_arena::kScoreLimit;
             };
             if (score_limit(setup_.rules.scenario) != score_limit(row.id)) {

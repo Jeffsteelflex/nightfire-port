@@ -68,6 +68,25 @@ void Round::begin(const Rules& rules) {
         teams[slot] = rules.team_of(slot);
         if (slot >= kFirstBot && rules.bots[slot - kFirstBot].enabled) participants |= 1u << slot;
     }
+    if (assassination_game() && std::popcount(participants) > 1) {
+        assassin = choose_role(kNoAgent);
+        target = choose_role(assassin);
+    }
+}
+
+int Round::choose_role(int exclude, int recently_dead) const {
+    std::array<int, kAgentCount> eligible{};
+    unsigned count = 0;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (slot != exclude && slot != recently_dead && participates(slot) && respawn[slot] <= 0.0f) {
+            eligible[count++] = slot;
+        }
+    }
+    if (count != 0) return eligible[Rand_Rand(count)];
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (slot != exclude && participates(slot)) return slot;
+    }
+    return kNoAgent;
 }
 
 bool Round::participates(int slot) const {
@@ -83,6 +102,7 @@ int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[s
 int Round::standing_score(int slot) const {
     if (top_agent()) return lives_left(slot);
     if (capture_the_flag() || espionage_game() || assault_game() || goldeneye_game()) return captures[slot];
+    if (assassination_game()) return role_points[slot];
     if (hill_game()) return hill_points[slot];
     if (uplink_game()) return int(uplink_ticks[slot] / kUplinkPointTicks);
     return score[slot];
@@ -141,6 +161,16 @@ void Round::check_score() {
 bool Round::eliminate(int victim, int killer) {
     if (!participates(victim) || finished() || eliminated(victim) || respawn[victim] > 0.0f) return false;
     ++deaths[victim];
+    if (assassination_game()) {
+        if (victim == assassin) {
+            if (killer == target) role_points[killer] += 3;
+            assassin = opponents(killer, victim) ? killer : choose_role(kNoAgent, victim);
+            target = choose_role(assassin, victim);
+        } else if (victim == target) {
+            if (killer == assassin) role_points[killer] += 5;
+            target = choose_role(assassin, victim);
+        }
+    }
     if (participates(killer)) {
         const bool enemy = opponents(killer, victim);
         if (enemy) ++score[killer];
@@ -476,6 +506,20 @@ void kill_agent(int slot, int attacker) {
 }
 }  // namespace nf::solo_arena
 
+bool MP_IsAssasin(obj_tag* obj) {
+    using namespace nf::solo_arena;
+    if (ResetMap_IsSoloArena()) return obj != nullptr && round().assassination_game() && round().assassin != kNoAgent && agent_slot(obj) == round().assassin;
+    pending_call("MP_IsAssasin");
+    return false;
+}
+
+bool MP_IsTarget(obj_tag* obj) {
+    using namespace nf::solo_arena;
+    if (ResetMap_IsSoloArena()) return obj != nullptr && round().assassination_game() && round().target != kNoAgent && agent_slot(obj) == round().target;
+    pending_call("MP_IsTarget");
+    return false;
+}
+
 uint32_t MP_ObjTeamHasGEObj(obj_tag* obj, uint32_t half) {
     using namespace nf::solo_arena;
     if (ResetMap_IsSoloArena()) {
@@ -633,7 +677,7 @@ char* MP_GetPlayerScore(uint16_t player) {
     char* numbers = Txt_GetStringFromHeap(0);
     if (numbers != nullptr) {
         const Round& match = round();
-        if (match.hill_game() && !match.team_game()) {
+        if ((match.hill_game() && !match.team_game()) || match.assassination_game()) {
             std::snprintf(numbers, kStringHeapSize, "%d\n%d\n%d", match.standing_score(player),
                           match.score[player], match.deaths[player]);
         } else {
