@@ -80,9 +80,6 @@ NF_STUB(MP_EquipPlayer, (obj_tag*))
 NF_STUB(MP_sendTeamBotMessage, (int32_t, int32_t, int32_t, int32_t, obj_tag*))
 
 
-// ---- Chamadas da destruição ainda não portadas (break.cpp, explode.cpp) ----
-NF_STUB(MP_ApplyDamage, (obj_tag*, float, obj_tag*))
-
 // Chamadas dos itens ainda não portadas (declaradas em engine/pickup.h).
 NF_STUB(MP_RegisterPickup, (obj_tag*))
 NF_STUB(MP_UnregisterPickup, (obj_tag*))

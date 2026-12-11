@@ -254,3 +254,29 @@ TEST(industrial_espionage_scores_deliveries_independently_of_kills) {
     CHECK(match.result().reason == FinishReason::ScoreLimit && match.winning_team() == Team::MI6);
     CHECK(!match.capture(kFirstBot));
 }
+
+TEST(demolition_and_protection_score_rounds_and_restart_the_round_timer) {
+    using enum Team;
+    for (const auto scenario : {kDemolitionScenario, kProtectionScenario}) {
+        Rules rules;
+        rules.scenario = scenario;
+        rules.duration_minutes = 1;
+        rules.score_limit = 2;
+        Round match;
+        match.begin(rules);
+        const Team defense = rules.defenders();
+        const Team offense = opposing_team(defense);
+
+        CHECK(match.eliminate(kHuman, kFirstBot));
+        CHECK(match.team_scores[0] == 0 && match.team_scores[1] == 0);
+        match.advance(60.0f * 60.0f);
+        CHECK(match.between_assault_rounds() && match.team_scores[int(defense)] == 1);
+        CHECK(match.advance(120.0f) == match.participants);
+        CHECK(match.assault_round == 2 && match.seconds_left() == 60);
+        match.resolve_assault(offense);
+        CHECK(match.team_scores[int(offense)] == 1 && !match.finished());
+        match.advance(120.0f);
+        match.resolve_assault(offense);
+        CHECK(match.finished() && match.winning_team() == offense);
+    }
+}

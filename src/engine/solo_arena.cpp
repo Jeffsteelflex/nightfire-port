@@ -1,5 +1,6 @@
 #include "engine/solo_arena.h"
 
+#include "engine/arena_assault.h"
 #include "engine/arena_bots.h"
 
 #include <algorithm>
@@ -17,8 +18,10 @@
 #include "engine/drone.h"
 #include "engine/game.h"
 #include "engine/gameflow.h"
+#include "engine/gunimp.h"
 #include "engine/hashtable.h"
 #include "engine/hud.h"
+#include "engine/mini_vehicle.h"
 #include "engine/modules.h"
 #include "engine/object.h"
 #include "engine/parsemap.h"
@@ -28,6 +31,7 @@
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
 #include "engine/text.h"
+#include "engine/turret.h"
 #include "engine/txt.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
@@ -55,6 +59,7 @@ void Round::begin(const Rules& rules) {
     scenario = rules.scenario;
     score_limit = std::clamp(rules.score_limit, 1, 120);
     duration_minutes = std::clamp(rules.duration_minutes, 0, 60);
+    if (assault_game() && duration_minutes == 0) duration_minutes = kAssaultMinutes;
     remaining_ticks_ = float(duration_minutes * 60 * 60);
     life_limit = std::clamp(rules.lives, 1, 120);
     participants = 1u << kHuman;
@@ -76,7 +81,7 @@ int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[s
 
 int Round::standing_score(int slot) const {
     if (top_agent()) return lives_left(slot);
-    if (capture_the_flag() || espionage_game()) return captures[slot];
+    if (capture_the_flag() || espionage_game() || assault_game()) return captures[slot];
     if (hill_game()) return hill_points[slot];
     if (uplink_game()) return int(uplink_ticks[slot] / kUplinkPointTicks);
     return score[slot];
@@ -140,7 +145,9 @@ bool Round::eliminate(int victim, int killer) {
         if (enemy) ++score[killer];
         const int points = enemy ? 1 : -1;
         if (hill_game()) hill_points[killer] += points;
-        if (team_game() && !capture_the_flag() && !uplink_game() && !espionage_game()) team_scores[int(teams[killer])] += points;
+        if (team_game() && !capture_the_flag() && !uplink_game() && !espionage_game() && !assault_game()) {
+            team_scores[int(teams[killer])] += points;
+        }
     }
     check_score();
     if (!finished() && !eliminated(victim)) respawn[victim] = kRespawnTicks;
@@ -181,12 +188,30 @@ void Round::add_uplink_time(const std::array<int, kUplinkDishCount>& holders, fl
     check_score();
 }
 
+void Round::resolve_assault(Team winner, int actor) {
+    if (!assault_game() || finished() || between_assault_rounds() || winner == Team::None) return;
+    if (participates(actor) && teams[actor] == winner) ++captures[actor];
+    ++team_scores[int(winner)];
+    check_score();
+    if (!finished()) round_break_ticks_ = 120.0f;
+}
+
 unsigned Round::advance(float ticks) {
     if (finished() || ticks <= 0.0f) return 0;
+    if (between_assault_rounds()) {
+        round_break_ticks_ = std::max(0.0f, round_break_ticks_ - ticks);
+        if (round_break_ticks_ > 0.0f) return 0;
+        ++assault_round;
+        remaining_ticks_ = float(duration_minutes * 60 * 60);
+        respawn.fill(0.0f);
+        return participants;
+    }
     if (duration_minutes != 0) {
         remaining_ticks_ = std::max(0.0f, remaining_ticks_ - ticks);
         if (remaining_ticks_ == 0.0f) {
-            if (team_game()) {
+            if (assault_game()) {
+                resolve_assault(defenders());
+            } else if (team_game()) {
                 const auto team = team_scores[0] == team_scores[1] ? Team::None
                                                                   : (team_scores[0] > team_scores[1] ? Team::Phoenix : Team::MI6);
                 finish(FinishReason::TimeLimit, kNoAgent, team);
@@ -424,10 +449,16 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
 }
 }  // namespace nf::solo_arena
 
+void MP_ApplyDamage(obj_tag* obj, float damage, obj_tag* from) {
+    if (obj == nf::solo_arena::assault::target()) nf::solo_arena::assault::apply_damage(obj, damage, from);
+    else pending_call("MP_ApplyDamage");
+}
+
 void MP_Init() {
     using namespace nf::solo_arena;
     match.begin(match_rules);
     spawn_count = 0;
+    assault::reset();
     ctf::reset();
     espionage::reset();
     bots::reset();
@@ -475,7 +506,8 @@ void MP_Start() {
     for (int i = 0; i < kMaxBots; ++i) {
         if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
     }
-    espionage::start();
+    if (match.assault_game()) assault::start_round();
+    else if (match.espionage_game()) espionage::start();
 }
 
 void MP_Update() {
@@ -491,11 +523,43 @@ void MP_Update() {
             record_death(slot);
         }
     }
-    ctf::update(match, FRAME_RATE_MUL);
-    espionage::update(match, FRAME_RATE_MUL);
-    hill::update(match, FRAME_RATE_MUL);
-    uplink::update(match, FRAME_RATE_MUL);
+    if (match.assault_game()) assault::update(match, FRAME_RATE_MUL);
+    else if (match.capture_the_flag()) ctf::update(match, FRAME_RATE_MUL);
+    else if (match.espionage_game()) espionage::update(match, FRAME_RATE_MUL);
+    else if (match.hill_game()) hill::update(match, FRAME_RATE_MUL);
+    else if (match.uplink_game()) uplink::update(match, FRAME_RATE_MUL);
+    const int previous_round = match.assault_round;
+    const int defenders_before = match.assault_game() ? match.team_scores[int(match.defenders())] : 0;
     const unsigned due = match.advance(FRAME_RATE_MUL);
+    if (match.assault_game() && match.team_scores[int(match.defenders())] > defenders_before) {
+        if (char* message = Txt_GetStringFromHeap(0)) {
+            std::snprintf(message, kStringHeapSize, PcText_Get(PcText::ArenaTargetDefended), team_name(match.defenders()));
+            Text_AddMsg(kHuman, 0, 1, message, 0, 180);
+        }
+    }
+    if (match.assault_round != previous_round) {
+        for (obj_tag*& bot : arena_bots) {
+            if (bot != nullptr) bot->life |= 1;
+            bot = nullptr;
+        }
+        killers.fill(kNoAgent);
+        bots::reset();
+        Control_DeleteAllObjectsOfType(5);
+        for (obj_tag* obj = DynamicObjList.next; obj != nullptr; obj = obj->next) {
+            if (obj->type != kPickupObjectType) continue;
+            auto* pickup = pickup_of(obj);
+            if (pickup->lifetime != 0) obj->life |= 1;
+            else if (pickup->state == kPickupRespawning) {
+                pickup->state = kPickupResting;
+                obj->flags &= ~0x10u;
+            }
+        }
+        obj_tag* human = glb_players[kHuman];
+        Car_PlayerHasDied(human);
+        GunImp_PlayerHasDied(human);
+        GT_PlayerHasDied(human);
+        assault::start_round();
+    }
     if ((due & (1u << kHuman)) != 0) respawn_player();
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
         if ((due & (1u << slot)) == 0) continue;
@@ -529,7 +593,7 @@ char* MP_GetPlayerScore(uint16_t player) {
     if (numbers != nullptr) {
         const Round& match = round();
         if (match.hill_game() && !match.team_game()) {
-            std::snprintf(numbers, kStringHeapSize, "%d\n%d\n%d", match.hill_points[player],
+            std::snprintf(numbers, kStringHeapSize, "%d\n%d\n%d", match.standing_score(player),
                           match.score[player], match.deaths[player]);
         } else {
             const char* format = match.team_game() ? "%d\n%d" : "\n%d\n%d";
@@ -585,6 +649,9 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
                 contacts[count++] = {flag->pos, team == Team::Phoenix ? 0xd22d35ffu : 0x2d61d2ffu, flag_icon};
             }
         }
+    }
+    if (rules().assault_game() && assault::target() != nullptr) {
+        contacts[count++] = {assault::target()->sphere, uplink::colour(round().defenders()), 3};
     }
     if (rules().espionage_game()) {
         constexpr uint16_t disc_icon = 6;

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cwchar>
 
+#include "engine/arena_assault.h"
 #include "engine/pc_text.h"
 
 namespace nf::ui {
@@ -172,6 +173,12 @@ void draw_arena_status(DrawList& list, const Canvas& canvas, const Tokens& tk, c
         if (!label.empty()) label += L"  ·  ";
         label += round.eliminated(solo_arena::kHuman) ? text(PcText::ArenaEliminated) :
                   text(PcText::ArenaLivesLeft) + L"  " + std::to_wstring(round.lives_left(solo_arena::kHuman));
+    }
+    if (round.assault_game()) {
+        if (!label.empty()) label += L"  ·  ";
+        char health[80];
+        std::snprintf(health, sizeof(health), PcText_Get(PcText::ArenaTargetHealth), solo_arena::assault::target_percent());
+        label += widen(health);
     }
     if (label.empty()) return;
     const float center = (canvas.left + canvas.right) * 0.5f;

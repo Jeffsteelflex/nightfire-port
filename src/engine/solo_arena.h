@@ -23,6 +23,10 @@ constexpr int kUplinkDishCount = 3;
 constexpr int kUplinkScoreLimit = 10;
 constexpr float kUplinkPointTicks = 5.0f * 60.0f;
 constexpr uint32_t kTopAgentScenario = 0x10;
+constexpr uint32_t kDemolitionScenario = 0x20000040;
+constexpr uint32_t kProtectionScenario = 0x20000080;
+constexpr int kObjectiveScoreLimit = 10;
+constexpr int kAssaultMinutes = 10;
 constexpr uint32_t kIndustrialEspionageScenario = 0x20000100;
 constexpr int kTopAgentLives = 10;
 constexpr uint32_t kKingOfTheHillScenario = 0x40000800;
@@ -89,11 +93,13 @@ struct Rules {
     bool top_agent() const { return scenario == kTopAgentScenario; }
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool uplink_game() const { return scenario == kUplinkScenario; }
+    bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
+    Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
         return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario ||
-               capture_the_flag() || uplink_game() || espionage_game();
+               capture_the_flag() || uplink_game() || espionage_game() || assault_game();
     }
     Team team_of(int slot) const;
 };
@@ -137,9 +143,14 @@ struct Round {
     std::array<float, kAgentCount> hill_ticks{};
     std::array<float, kAgentCount> uplink_ticks{};
     std::array<float, 2> uplink_team_ticks{};
+    int assault_round = 1;
+
+    bool between_assault_rounds() const { return round_break_ticks_ > 0.0f; }
 
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool uplink_game() const { return scenario == kUplinkScenario; }
+    bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
+    Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
@@ -159,6 +170,7 @@ struct Round {
     bool capture(int carrier);
     void add_hill_time(unsigned occupants, float ticks);
     void add_uplink_time(const std::array<int, kUplinkDishCount>& holders, float ticks);
+    void resolve_assault(Team winner, int actor = kNoAgent);
     unsigned advance(float ticks);
 
 private:
@@ -167,6 +179,7 @@ private:
     void finish(FinishReason reason, int winner, Team team);
 
     float remaining_ticks_ = 0.0f;
+    float round_break_ticks_ = 0.0f;
     RoundResult result_;
 };
 

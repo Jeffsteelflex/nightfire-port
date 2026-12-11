@@ -7,7 +7,7 @@ From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, se
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
 - **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Set its movement speed, personality, aggression, accuracy, reaction time, and recovery rate in **Bot settings**. Return to **Match options** and choose **Start match**.
-- **Game rules**. Set **Duration** to a time limit or leave it **Unlimited**. Set the score limit for Arena, Team Arena, Capture the Flag, Uplink, Industrial Espionage, and both hill scenarios. In Top Agent, set **Lives**. The clock stops while you pause. If time runs out, the player or team in the lead wins, and a tied lead is a draw.
+- **Game rules**. Set **Duration** to a time limit or leave it **Unlimited**. Set the score limit for Arena, Team Arena, Capture the Flag, Uplink, Industrial Espionage, and both hill scenarios. In Demolition and Protection, the duration applies to each round and the limit sets how many rounds a team must win. In Top Agent, set **Lives**. The clock stops while you pause. If time runs out, the player or team in the lead wins, and a tied lead is a draw.
 - **Player modifiers**. Choose a weapon preset, build a **Custom** set, or change professional mode and location damage. Weapon sets control starting weapons and the map's weapon slots. Bots start with the first weapon they can use from the set and can collect weapons, ammo, and armor during play. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns. Open **Weapon Set** to see weapon images and the selected map’s pickup counts for **Starting**, **Common**, **Standard**, **Specialist**, and **Signature**. Use Left or Right to change the preview, Enter to confirm, or Esc to go back. To use the inline selector, set `weapon_set_preview = false` under `[ui]` in `nightfire.ini`.
 - **Custom weapon set**. In the full-screen picker, cycle left from **Normal** to **Custom**, then select a row to choose its weapon. The catalog offers supported multiplayer weapons. The Starting row offers weapons both you and bots can spawn with. **Use this set** saves the five slots locally and applies them to the match. You can repeat a weapon across slots to give it more pickup locations. **Back** leaves before saving. The Custom set uses the Normal mounted gun when fixed gun emplacements are enabled.
 - **Environment**. Choose **Random** (the default), **Near**, or **Far** under **Respawn**. Players and bots use the map's spawn positions and facing directions when entering or respawning. **Near** favors the spawn closest to a living opponent. **Far** favors the spawn whose closest living opponent is farthest away. With no living opponent, the game picks a point at random.
@@ -23,7 +23,7 @@ During a round, press **Esc** to pause. **Restart Mission** starts a fresh round
 
 When the round ends, **Match results** shows standings, kills, deaths, and the scenario's objective score or remaining lives. Use **Play again** to start a fresh round with the same settings, **Match options** to change the setup, or **Main menu** to exit multiplayer. Press **Esc** or the controller's back button to return to Match options.
 
-Other scenarios, human character selection beyond Bond, split-screen, and online play are planned.
+Human character selection beyond Bond, split-screen, and online play are planned.
 
 ## Bot behavior
 
@@ -49,6 +49,12 @@ Choose **Industrial Espionage** and pick a team. Follow the gray disc marker on 
 
 The disc drops when its carrier dies. Either team can recover it. After 30 seconds on the ground, it returns to its previous spawn point. Radar shows both team terminals, and the HUD shows the disc icon while you carry it. Bots collect and deliver the disc, protect teammates carrying it, and target opposing carriers. Industrial Espionage is available on the seven maps that support bots.
 
+## Demolition and Protection
+
+Choose **Demolition** to play with MI6 attacking and Phoenix defending. **Protection** swaps those roles and uses the target on MI6's side. The attacking player starts with two satchel charges. The team earns a round by destroying the dish, and defenders earn a round when the timer expires. The dish and agents reset between rounds. Set **Rounds to win** and **Round duration** under **Game rules**.
+
+The HUD shows remaining time and target health. Bots on the attacking side navigate to the dish and plant a charge. Defending bots gather near the dish and fight approaching opponents.
+
 ## Top Agent
 
 Choose **Top Agent** on any arena with bot support. Each death uses a life. Agents respawn while they have lives left. The last surviving agent wins. If time expires or the local player runs out of lives with multiple bots still in play, the agent with the most remaining lives wins. A tied lead is a draw.
@@ -73,7 +79,7 @@ The default **Score limit** is 10 and can be changed under **Game rules**. A pla
 
 The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. Capture the Flag creates its flags and bases from these records as touch objectives. Both King of the Hill modes use the hill marker's mesh bounds as their scoring zone. Uplink creates three dishes that change team when touched. Industrial Espionage creates two team terminals and activates one disc location at a time.
 
-The disc's Demolition and Protection targets and GoldenEye components are candidates. The PS2 match-start logic chooses from the relevant candidates. Keep them out of the placeholder pass so the map does not display every potential location.
+Demolition and Protection each activate their own target dish. The disc's GoldenEye components remain candidates for match-start selection.
 
 ## Open playtest issues
 

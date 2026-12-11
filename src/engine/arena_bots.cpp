@@ -7,6 +7,7 @@
 
 #include "engine/anim.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_assault.h"
 #include "engine/arena_espionage.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
@@ -214,6 +215,7 @@ obj_tag* objective(Drone_tag* drone, int slot) {
     const auto& config = settings(slot);
     const bool busy = fighting(drone, 7.0f + level(config.aggression));
     const bool berserker = config.personality == BotPersonality::Berserker;
+    if (rules().assault_game()) return assault::bot_goal(slot, busy);
     if (rules().espionage_game()) return espionage::bot_goal(slot, busy || berserker);
     if (rules().uplink_game()) {
         return busy || berserker ? nullptr : uplink::bot_goal(slot, config.personality == BotPersonality::Guardian);

@@ -14,6 +14,8 @@ using solo_arena::kCaptureTheFlagScenario;
 using solo_arena::kTeamArenaScenario;
 using solo_arena::kTopAgentScenario;
 using solo_arena::kUplinkScenario;
+using solo_arena::kDemolitionScenario;
+using solo_arena::kProtectionScenario;
 using solo_arena::kIndustrialEspionageScenario;
 using solo_arena::kUplinkScoreLimit;
 using solo_arena::kHillScoreLimit;
@@ -153,7 +155,8 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             const bool needs_bots = action == Scenario &&
                                     (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
                                      entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
-                                     entry.id == kIndustrialEspionageScenario ||
+                                     entry.id == kIndustrialEspionageScenario || entry.id == kDemolitionScenario ||
+                                     entry.id == kProtectionScenario ||
                                      is_hill_scenario(entry.id));
             const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
@@ -234,7 +237,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             return list;
         }
         case Page::Rules: {
-            const Row duration{text(PcText::ArenaDuration), Duration,
+            const Row duration{text(rules.assault_game() ? PcText::ArenaRoundDuration : PcText::ArenaDuration), Duration,
                                rules.duration_minutes == 0 ? text(PcText::ArenaUnlimited) :
                                    std::to_wstring(rules.duration_minutes) + L" " + text(PcText::ArenaMinutes),
                                text(PcText::ArenaDurationHelp)};
@@ -244,8 +247,10 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             const PcText help = rules.hill_game() ? PcText::ArenaHillRule :
                                 rules.uplink_game() ? PcText::ArenaUplinkRule :
                                 rules.espionage_game() ? PcText::ArenaEspionageRule :
+                                rules.assault_game() ? PcText::ArenaAssaultRule :
                                 rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
-            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
+            const PcText limit = rules.assault_game() ? PcText::ArenaRoundsToWin : PcText::ArenaScoreLimit;
+            return {{text(limit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
         }
         case Page::PlayerMods: {
             Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
@@ -321,12 +326,16 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         case Scenario: {
             const auto score_limit = [](uint32_t scenario) {
                 if (scenario == kUplinkScenario) return kUplinkScoreLimit;
+                if (scenario == kDemolitionScenario || scenario == kProtectionScenario) return solo_arena::kObjectiveScoreLimit;
                 return is_hill_scenario(scenario) ? kHillScoreLimit : solo_arena::kScoreLimit;
             };
             if (score_limit(setup_.rules.scenario) != score_limit(row.id)) {
                 setup_.rules.score_limit = score_limit(row.id);
             }
             setup_.rules.scenario = row.id;
+            if (setup_.rules.assault_game() && setup_.rules.duration_minutes == 0) {
+                setup_.rules.duration_minutes = solo_arena::kAssaultMinutes;
+            }
             if (setup_.rules.team_game()) {
                 go(Page::Team, setup_.rules.player_team == Team::MI6 ? 0 : 1);
             } else {
@@ -388,7 +397,10 @@ void ArenaSetup::adjust(Action action, int direction) {
             break;
         }
         case Action::ScoreLimit: rules.score_limit = next_value(kMatchLimits, rules.score_limit, direction); break;
-        case Action::Duration: rules.duration_minutes = next_value(kDurations, rules.duration_minutes, direction); break;
+        case Action::Duration:
+            rules.duration_minutes = next_value(kDurations, rules.duration_minutes, direction);
+            if (rules.assault_game() && rules.duration_minutes == 0) rules.duration_minutes = 1;
+            break;
         case Action::Lives: rules.lives = next_value(kMatchLimits, rules.lives, direction); break;
         case Action::BotEnabled: bot.enabled = !bot.enabled; break;
         case Action::BotTeam: bot.teammate = !bot.teammate; break;

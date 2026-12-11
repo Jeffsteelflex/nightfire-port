@@ -383,6 +383,7 @@ void Player_ResetSoloArenaLoadout(obj_tag* obj) {
     anim->next_weapon = kWeaponNone;
     const auto& rules = nf::solo_arena::rules();
     if (rules.grapple) Player_EquipWeapon(b, 0x50, 0);
+    if (rules.assault_game() && rules.player_team != rules.defenders()) Player_EquipWeapon(b, 0x3b, 2);
     const int16_t starter = Pickup_WeaponForSet(rules.weapon_set, 0);
     if (starter == 0) return;
     const int16_t weapon = weapon_def(starter)->klass;
