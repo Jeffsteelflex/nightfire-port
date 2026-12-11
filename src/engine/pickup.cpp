@@ -19,6 +19,7 @@
 
 #include "engine/pickup.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -529,9 +530,33 @@ void Pickup_MakeRandomWeaponSet() {
     }
 }
 
+bool Pickup_CanCustomizeWeapon(int weapon, int slot) {
+    if (weapon <= 0 || weapon >= kWeaponSlots || unsigned(slot) >= kPickupSlotsPerSet) return false;
+    const auto& def = *weapon_def(weapon);
+    if (def.klass != weapon || def.selectable == 0 || def.pickup_model == 0 || def.skin == 0) return false;
+    if (slot == 0 && !nf::solo_arena::bots::can_use_weapon(weapon)) return false;
+    const auto matches = [weapon](int16_t item) {
+        return item > 0 && item < kWeaponCount && weapon_def(item)->klass == weapon;
+    };
+    return std::any_of(std::begin(UseableGuns), std::end(UseableGuns), matches) ||
+           std::any_of(PickupMatrix, PickupMatrix + kRandomPickupSet * kPickupSlotsPerSet, matches);
+}
+
+CustomWeaponSet Pickup_ValidateCustomSet(CustomWeaponSet set) {
+    for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+        if (!Pickup_CanCustomizeWeapon(set[slot], slot)) {
+            const int16_t normal = Pickup_WeaponForSet(0, slot);
+            if (normal != 0) set[slot] = weapon_def(normal)->klass;
+            else set[slot] = 0;
+        }
+    }
+    return set;
+}
+
 int16_t Pickup_WeaponForSet(int set, int slot) {
-    if (unsigned(set) >= kPickupSets || unsigned(slot) >= kPickupSlotsPerSet) return 0;
-    const int16_t weapon = PickupMatrix[set * kPickupSlotsPerSet + slot];
+    if (unsigned(set) > kCustomPickupSet || unsigned(slot) >= kPickupSlotsPerSet) return 0;
+    const int16_t weapon = set == kCustomPickupSet ? nf::solo_arena::rules().custom_weapons[slot] :
+                                                   PickupMatrix[set * kPickupSlotsPerSet + slot];
     return weapon > 0 && uint32_t(weapon) < kWeaponDataCount ? weapon : 0;
 }
 

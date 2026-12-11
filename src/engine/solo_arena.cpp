@@ -356,7 +356,10 @@ void respawn_player() {
 
 void configure(const Rules& settings) {
     match_rules = settings;
-    match_rules.weapon_set = std::clamp(settings.weapon_set, 0, kPickupSets - 1);
+    match_rules.weapon_set = std::clamp(settings.weapon_set, 0, kCustomPickupSet);
+    if (match_rules.weapon_set == kCustomPickupSet) {
+        match_rules.custom_weapons = Pickup_ValidateCustomSet(settings.custom_weapons);
+    }
 }
 const Rules& rules() { return match_rules; }
 

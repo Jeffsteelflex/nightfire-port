@@ -8,6 +8,7 @@ struct obj_tag;
 
 namespace nf::solo_arena::bots {
 
+bool can_use_weapon(int weapon);
 void reset();
 void spawn(Drone_tag* drone, int slot);
 void record_death(int slot, int killer);

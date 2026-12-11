@@ -561,3 +561,27 @@ TEST(pickup_random_weapon_set) {
     CHECK(kept);
     pickup_debug_power_on();
 }
+
+TEST(custom_pickups_resolve_duplicate_slots_through_the_match_loadout) {
+    PickupWorld w(0x07000024);
+    const auto permit_starting = [](int id) {
+        auto* weapon = weapon_def(id);
+        weapon->bullets = 1;
+        weapon->damage = 1.0f;
+        weapon->range = 1.0f;
+    };
+    permit_starting(2);
+    PickupMatrix[0] = 2;
+    PickupMatrix[1] = 0x33;
+    UseableGuns[0] = 2;
+    UseableGuns[1] = 0x33;
+    CHECK(Pickup_CanCustomizeWeapon(2, 0));
+    CHECK(!Pickup_CanCustomizeWeapon(0x33, 0) && Pickup_CanCustomizeWeapon(0x33, 1));
+    nf::solo_arena::configure({.weapon_set = kCustomPickupSet, .custom_weapons = {0x33, 2, 2, 0x33, 2}});
+    CHECK(Pickup_WeaponForSet(kCustomPickupSet, 0) == 2);
+    CHECK(Pickup_WeaponForSet(0, 1) == 0x33);
+    obj_tag* common = w.place(kPickupSetFirst + 1, 0, 1, 0.5f, 0.5f);
+    obj_tag* standard = w.place(kPickupSetFirst + 2, 0, 1, 1.0f, 1.0f);
+    CHECK(common && pickup_of(common)->item == 2);
+    CHECK(standard && pickup_of(standard)->item == 2);
+}

@@ -27,6 +27,18 @@ constexpr float kValueWidth = 204.0f;
 constexpr float kArrowWidth = 54.0f;
 constexpr float kWeaponRowsTop = 347.0f;
 constexpr float kWeaponRowHeight = 98.0f;
+constexpr Rect kCatalogPanel{420.0f, 88.0f, 1500.0f, 992.0f};
+constexpr Rect kCatalogBack{460.0f, 907.0f, 680.0f, 966.0f};
+
+Rect weapon_row(const Tokens& tokens, int slot) {
+    const float y = kWeaponRowsTop + float(slot) * kWeaponRowHeight;
+    return {tokens.space.left_x, y, tokens.space.desc_x1, y + kWeaponRowHeight};
+}
+
+Rect catalog_row(int visible_index) {
+    const float y = 236.0f + float(visible_index) * 77.0f;
+    return {460.0f, y, 1450.0f, y + 77.0f};
+}
 constexpr std::array<PcText, kPickupSlotsPerSet> kWeaponSlotLabels{
     PcText::ArenaStartingSlot, PcText::ArenaCommonSlot, PcText::ArenaStandardSlot,
     PcText::ArenaSpecialistSlot, PcText::ArenaSignatureSlot};
@@ -83,6 +95,7 @@ PcText title(ArenaSetup::Page page) {
         case Page::Rules: return PcText::ArenaRules;
         case Page::PlayerMods: return PcText::ArenaPlayerMods;
         case Page::WeaponSets: return PcText::ArenaWeaponSet;
+        case Page::WeaponCatalog: return PcText::ArenaPickWeapon;
         case Page::Environment: return PcText::ArenaEnvironment;
     }
     return PcText::ArenaMultiplayer;
@@ -92,16 +105,19 @@ PcText title(ArenaSetup::Page page) {
 
 void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
                       std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume,
-                      std::vector<WeaponSet> weapon_details) {
+                      WeaponPreview preview) {
     maps_ = std::move(maps);
     scenarios_ = std::move(scenarios);
     characters_ = std::move(characters);
     weapon_sets_ = std::move(weapon_sets);
-    weapon_details_ = std::move(weapon_details);
+    weapon_preview_ = std::move(preview);
+    catalog_choices_.clear();
+    confirmed_weapons_.reset();
     preview_weapon_set_ = 0;
     respawn_choices_ = std::move(respawn_choices);
     history_.clear();
     setup_ = {};
+    setup_.rules.custom_weapons = weapon_preview_.saved;
     page_ = Page::Players;
     focus_ = first_ = bot_slot_ = 0;
     nav_.reset();
@@ -116,6 +132,7 @@ void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std
     });
     if (map == maps_.end() || scenario == scenarios_.end()) return;
     setup_ = resume;
+    if (resume.rules.weapon_set != kCustomPickupSet) setup_.rules.custom_weapons = weapon_preview_.saved;
     setup_.rules.weapon_set = std::clamp(resume.rules.weapon_set, 0, std::max(0, int(weapon_sets_.size()) - 1));
     go(Page::Map, int(map - maps_.begin()));
     go(Page::Scenario, int(scenario - scenarios_.begin()));
@@ -234,7 +251,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
             if (!weapon_sets_.empty()) {
                 const Entry& set = weapon_sets_[rules.weapon_set];
-                const bool browse = weapon_sets_.size() == weapon_details_.size();
+                const bool browse = weapon_sets_.size() == weapon_preview_.sets.size();
                 weapon_set = {text(PcText::ArenaWeaponSet), browse ? BrowseWeaponSets : Action::WeaponSet,
                               set.title, browse ? text(PcText::ArenaWeaponPreviewHelp) : set.description};
             }
@@ -247,6 +264,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
         }
         case Page::WeaponSets:
+        case Page::WeaponCatalog:
             return {};
         case Page::Environment: {
             const Entry& choice = respawn_choices_[int(rules.spawn_mode)];
@@ -341,6 +359,7 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         case PlayerMods: go(Page::PlayerMods); break;
         case BrowseWeaponSets:
             preview_weapon_set_ = setup_.rules.weapon_set;
+            draft_weapons_ = setup_.rules.custom_weapons;
             go(Page::WeaponSets);
             break;
         case Environment: go(Page::Environment); break;
@@ -412,26 +431,114 @@ Rect ArenaSetup::image_rect(const Tokens& tokens) const {
     return {x, 385.0f, x + 310.0f, 595.0f};
 }
 
+std::optional<CustomWeaponSet> ArenaSetup::take_custom_set() {
+    return std::exchange(confirmed_weapons_, std::nullopt);
+}
+
+bool ArenaSetup::custom_preview() const {
+    return weapon_sets_[preview_weapon_set_].id == kCustomPickupSet;
+}
+
+const ArenaSetup::Weapon& ArenaSetup::preview_weapon(int slot) const {
+    if (!custom_preview()) return weapon_preview_.sets[preview_weapon_set_][slot];
+
+    const int16_t id = draft_weapons_[slot];
+    const auto& catalog = weapon_preview_.catalog;
+    const auto entry = std::find_if(catalog.begin(), catalog.end(), [id](const Weapon& weapon) { return weapon.id == id; });
+    static const Weapon empty;
+    return entry != catalog.end() ? *entry : empty;
+}
+
+void ArenaSetup::edit_weapon_slot(int slot) {
+    catalog_choices_.clear();
+    int selected = 0;
+    for (const Weapon& weapon : weapon_preview_.catalog) {
+        if (slot == 0 && !weapon.starting_weapon) continue;
+        if (weapon.id == draft_weapons_[slot]) selected = int(catalog_choices_.size());
+        catalog_choices_.push_back(&weapon);
+    }
+    if (catalog_choices_.empty()) return;
+    catalog_slot_ = slot;
+    go(Page::WeaponCatalog, selected);
+}
+
+void ArenaSetup::frame_weapon_sets(const Tokens& tokens, bool click) {
+    const int count = int(weapon_sets_.size());
+    const auto clicked = [&](const Rect& rect) { return click && rect.contains(nav_.mx, nav_.my); };
+    if (nav_.fire(Nav::Left) || clicked(weapon_set_arrow(tokens, -1))) {
+        preview_weapon_set_ = (preview_weapon_set_ + count - 1) % count;
+        focus_ = 0;
+    }
+    if (nav_.fire(Nav::Right) || clicked(weapon_set_arrow(tokens, 1))) {
+        preview_weapon_set_ = (preview_weapon_set_ + 1) % count;
+        focus_ = 0;
+    }
+    const bool custom = custom_preview();
+    if (custom) {
+        if (nav_.fire(Nav::Up) || nav_.wheel > 0.0f) focus_ = std::max(0, focus_ - 1);
+        if (nav_.fire(Nav::Down) || nav_.wheel < 0.0f) focus_ = std::min(kPickupSlotsPerSet, focus_ + 1);
+        if (nav_.inside && (nav_.moved || click)) {
+            for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+                if (!weapon_row(tokens, slot).contains(nav_.mx, nav_.my)) continue;
+                focus_ = slot;
+                if (click) {
+                    edit_weapon_slot(slot);
+                    return;
+                }
+                break;
+            }
+            if (confirm_weapon_set(tokens).contains(nav_.mx, nav_.my)) focus_ = kPickupSlotsPerSet;
+        }
+        if (nav_.fire(Nav::Select) && focus_ < kPickupSlotsPerSet) {
+            edit_weapon_slot(focus_);
+            return;
+        }
+    }
+    if (nav_.fire(Nav::Select) || clicked(confirm_weapon_set(tokens))) {
+        setup_.rules.weapon_set = preview_weapon_set_;
+        if (custom) {
+            setup_.rules.custom_weapons = draft_weapons_;
+            confirmed_weapons_ = draft_weapons_;
+        }
+        back();
+    }
+}
+
+void ArenaSetup::frame_weapon_catalog(bool click) {
+    const int count = int(catalog_choices_.size());
+    if (nav_.fire(Nav::Up) || nav_.wheel > 0.0f) focus_ = std::max(0, focus_ - 1);
+    if (nav_.fire(Nav::Down) || nav_.wheel < 0.0f) focus_ = std::min(count - 1, focus_ + 1);
+    align_scroll();
+    bool choose_weapon = nav_.fire(Nav::Select);
+    if (nav_.inside && (nav_.moved || click)) {
+        for (int i = first_; i < std::min(count, first_ + kVisibleRows); ++i) {
+            if (!catalog_row(i - first_).contains(nav_.mx, nav_.my)) continue;
+            focus_ = i;
+            choose_weapon |= click;
+            break;
+        }
+    }
+    if (choose_weapon) {
+        draft_weapons_[catalog_slot_] = catalog_choices_[focus_]->id;
+        back();
+    }
+}
+
 solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& canvas, const Tokens& tokens) {
     if (!open_) return {};
     nav_.read(in, canvas, dt, tokens, true);
     const bool click = nav_.pressed && nav_.inside;
-    if (nav_.fire(Nav::Back) || nav_.back || (click && back_rect(tokens).contains(nav_.mx, nav_.my))) {
+    const Rect back_button = page_ == Page::WeaponCatalog ? kCatalogBack : back_rect(tokens);
+    if (nav_.fire(Nav::Back) || nav_.back || (click && back_button.contains(nav_.mx, nav_.my))) {
         back();
         return {};
     }
     if (page_ == Page::WeaponSets) {
-        const int count = int(weapon_sets_.size());
-        if (nav_.fire(Nav::Left) || (click && weapon_set_arrow(tokens, -1).contains(nav_.mx, nav_.my))) {
-            preview_weapon_set_ = (preview_weapon_set_ + count - 1) % count;
-        }
-        if (nav_.fire(Nav::Right) || (click && weapon_set_arrow(tokens, 1).contains(nav_.mx, nav_.my))) {
-            preview_weapon_set_ = (preview_weapon_set_ + 1) % count;
-        }
-        if (nav_.fire(Nav::Select) || (click && confirm_weapon_set(tokens).contains(nav_.mx, nav_.my))) {
-            setup_.rules.weapon_set = preview_weapon_set_;
-            back();
-        }
+        frame_weapon_sets(tokens, click);
+        return {};
+    }
+    if (page_ == Page::WeaponCatalog) {
+        frame_weapon_catalog(click);
         return {};
     }
     const auto list = rows();
@@ -471,14 +578,28 @@ const ArenaSetup::Entry* ArenaSetup::selected_map() const {
 }
 
 void ArenaSetup::images(ImageList& images, const Frame& frame) const {
+    if (page_ == Page::WeaponCatalog) {
+        for (int i = first_; i < std::min(int(catalog_choices_.size()), first_ + kVisibleRows); ++i) {
+            const auto& weapon = *catalog_choices_[i];
+            if (weapon.image == 0) continue;
+            const Rect row = catalog_row(i - first_);
+            ImageCmd image{};
+            image.hash = weapon.image;
+            image.port = true;
+            image.r = {row.x0 + 20.0f, row.y0, row.x0 + 97.0f, row.y1};
+            image.uv = {0.1f, 0.1f, 0.9f, 0.9f};
+            images.push_back(image);
+        }
+        return;
+    }
     if (page_ == Page::WeaponSets) {
-        const auto& weapons = weapon_details_[preview_weapon_set_];
         const float x = frame.tk.space.left_x + 272.0f;
         for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
-            if (weapons[slot].image == 0) continue;
+            const Weapon& weapon = preview_weapon(slot);
+            if (weapon.image == 0) continue;
             const float y = kWeaponRowsTop + float(slot) * kWeaponRowHeight + kWeaponRowHeight * 0.5f;
             ImageCmd image{};
-            image.hash = weapons[slot].image;
+            image.hash = weapon.image;
             image.port = true;
             image.r = {x, y - 46.0f, x + 92.0f, y + 46.0f};
             image.uv = {0.1f, 0.1f, 0.9f, 0.9f};
@@ -496,6 +617,49 @@ void ArenaSetup::images(ImageList& images, const Frame& frame) const {
     images.push_back(image);
 }
 
+void ArenaSetup::draw_back(DrawList& dl, const Frame& f) const {
+    if (page_ != Page::WeaponCatalog) return;
+    dl.fill({f.cv.left, f.cv.top, f.cv.right, f.cv.bottom}, f.tk.color.veil);
+    dl.fill(kCatalogPanel, f.tk.color.dialog, 9.0f);
+}
+
+void ArenaSetup::draw_weapon_catalog(DrawList& dl, const Frame& f) const {
+    const auto& tk = f.tk;
+    dl.stroke(kCatalogPanel, tk.color.hairline_2, 1.0f, 9.0f);
+    dl.text({460.0f, 112.0f, 1450.0f, 163.0f}, text(PcText::ArenaPickWeapon), tk.type.title, tk.color.text);
+    dl.text({460.0f, 166.0f, 1450.0f, 209.0f}, text(kWeaponSlotLabels[catalog_slot_]), tk.type.section, tk.color.accent);
+    draw_hairline(dl, f, 460.0f, 1450.0f, 224.0f, 1.0f);
+
+    TextStyle name_style = tk.type.label;
+    name_style.size = 28.0f;
+    const int count = int(catalog_choices_.size());
+    for (int i = first_; i < std::min(count, first_ + kVisibleRows); ++i) {
+        const Rect row = catalog_row(i - first_);
+        const Weapon& weapon = *catalog_choices_[i];
+        if (i == focus_) {
+            dl.fill(row, tk.color.accent.with_alpha(0.12f), 4.0f);
+            dl.fill({row.x0, row.y0 + 8.0f, row.x0 + 3.0f, row.y1 - 8.0f}, tk.color.accent);
+        }
+        const Rect name{row.x0 + 117.0f, row.y0, row.x1 - 74.0f, row.y1};
+        const Color color = i == focus_ ? tk.color.accent_hi : tk.color.text;
+        dl.text(name, weapon.name, fit_style(f, weapon.name, name_style, name.w(), 20.0f), color);
+        if (weapon.id == draft_weapons_[catalog_slot_]) {
+            const float mid = (row.y0 + row.y1) * 0.5f;
+            dl.diamond({row.x1 - 35.0f, mid - 7.0f, row.x1 - 21.0f, mid + 7.0f}, tk.color.accent);
+        }
+        draw_hairline(dl, f, row.x0, row.x1, row.y1, 0.6f);
+    }
+    if (count > kVisibleRows) {
+        draw_scroll(dl, f, 1465.0f, catalog_row(0).y0, catalog_row(kVisibleRows - 1).y1,
+                    float(kVisibleRows) / float(count), float(first_) / float(count - kVisibleRows), 1.0f);
+    }
+    dl.text(kCatalogBack, (nav_.device == 1 ? L"B   " : L"Esc   ") + text(PcText::ArenaBack),
+            tk.type.prompt, tk.color.text_2);
+    dl.text({1190.0f, kCatalogBack.y0, 1450.0f, kCatalogBack.y1},
+            (nav_.device == 1 ? L"A   " : L"Enter   ") + text(PcText::ArenaSelect),
+            tk.type.prompt, tk.color.text_2, Align::Right);
+}
+
 void ArenaSetup::draw_weapon_sets(DrawList& dl, const Frame& f) const {
     const auto& tk = f.tk;
     const float left = tk.space.left_x;
@@ -503,7 +667,6 @@ void ArenaSetup::draw_weapon_sets(DrawList& dl, const Frame& f) const {
     const float name_x = left + 390.0f;
     const float count_x = right - 260.0f;
     const auto& preset = weapon_sets_[preview_weapon_set_];
-    const auto& weapons = weapon_details_[preview_weapon_set_];
     const Entry* map = selected_map();
     const auto hovered = [&](const Rect& button) { return nav_.inside && button.contains(nav_.mx, nav_.my); };
     dl.text({left, 83.0f, right, 128.0f}, text(PcText::ArenaWeaponSet), tk.type.header, tk.color.accent);
@@ -535,12 +698,18 @@ void ArenaSetup::draw_weapon_sets(DrawList& dl, const Frame& f) const {
     TextStyle row_text = tk.type.label;
     row_text.size = 31.0f;
     for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
-        const float y = kWeaponRowsTop + float(slot) * kWeaponRowHeight;
-        const float bottom = y + kWeaponRowHeight;
+        const Rect row = weapon_row(tk, slot);
+        const float y = row.y0;
+        const float bottom = row.y1;
+        if (custom_preview() && focus_ == slot) {
+            dl.fill(row, tk.color.accent.with_alpha(0.10f), 4.0f);
+            dl.fill({left, y + 8.0f, left + 3.0f, bottom - 8.0f}, tk.color.accent);
+        }
         if (slot == 0) dl.fill({left, y + 2.0f, left + 3.0f, bottom - 2.0f}, tk.color.accent);
         dl.text({left + 20.0f, y, name_x - 140.0f, bottom}, text(kWeaponSlotLabels[slot]),
                 row_text, slot == 0 ? tk.color.accent_hi : tk.color.text_2);
-        const std::wstring name = weapons[slot].name.empty() ? L"—" : weapons[slot].name;
+        const Weapon& weapon = preview_weapon(slot);
+        const std::wstring name = weapon.name.empty() ? L"—" : weapon.name;
         dl.text({name_x, y, count_x - 24.0f, bottom}, name,
                 fit_style(f, name, row_text, count_x - name_x - 24.0f, 20.0f), tk.color.text);
         const auto count = map != nullptr && map->pickup_counts
@@ -553,15 +722,25 @@ void ArenaSetup::draw_weapon_sets(DrawList& dl, const Frame& f) const {
     dl.text(back, (nav_.device == 1 ? L"B   " : L"Esc   ") + text(PcText::ArenaBack), tk.type.prompt,
             hovered(back) ? tk.color.accent_hi : tk.color.text_2);
     const Rect confirm = confirm_weapon_set(tk);
-    dl.fill(confirm, tk.color.accent.with_alpha(hovered(confirm) ? 0.28f : 0.15f), 4.0f);
-    dl.stroke(confirm, tk.color.accent, 1.0f, 4.0f);
-    dl.text(confirm, (nav_.device == 1 ? L"A   " : L"Enter   ") + text(PcText::ArenaUseWeaponSet),
+    const bool editing = custom_preview() && focus_ < kPickupSlotsPerSet;
+    const std::wstring key = nav_.device == 1 ? L"A   " : L"Enter   ";
+    if (editing) {
+        dl.text({left + 240.0f, confirm.y0, confirm.x0 - 24.0f, confirm.y1}, key + text(PcText::ArenaEditWeaponSlot),
+                tk.type.prompt, tk.color.text_2, Align::Centre);
+    }
+    dl.fill(confirm, tk.color.accent.with_alpha(hovered(confirm) || !editing ? 0.21f : 0.09f), 4.0f);
+    dl.stroke(confirm, editing ? tk.color.hairline_2 : tk.color.accent, 1.0f, 4.0f);
+    dl.text(confirm, (editing ? L"" : key) + text(PcText::ArenaUseWeaponSet),
             tk.type.label, tk.color.accent_hi, Align::Centre);
 }
 
 void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
     if (page_ == Page::WeaponSets) {
         draw_weapon_sets(dl, f);
+        return;
+    }
+    if (page_ == Page::WeaponCatalog) {
+        draw_weapon_catalog(dl, f);
         return;
     }
     const auto& tk = f.tk;
@@ -631,8 +810,11 @@ void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
 
 std::string ArenaSetup::describe() const {
     static const char* const pages[] = {"players", "map", "scenario", "team", "character", "handicap", "options", "bots",
-                                      "bot_character", "bot_settings", "rules", "player_mods", "environment", "weapon_sets"};
-    const std::string preview = page_ == Page::WeaponSets ? " preview " + std::to_string(preview_weapon_set_) : "";
+                                      "bot_character", "bot_settings", "rules", "player_mods", "environment", "weapon_sets", "weapon_catalog"};
+    std::string preview = page_ == Page::WeaponSets ? " preview " + std::to_string(preview_weapon_set_) : "";
+    if (page_ == Page::WeaponCatalog) {
+        preview = " slot " + std::to_string(catalog_slot_) + " choices " + std::to_string(catalog_choices_.size());
+    }
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bots " + std::to_string(setup_.rules.bot_count()) +
            " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +

@@ -85,7 +85,8 @@ obj_tag* GunImp_Create(_VECTOR* pos, quaternion_tag* quat, celglist_tag* glist, 
     if (ResetMap_IsSoloArena()) {
         const auto& rules = nf::solo_arena::rules();
         if (!rules.fixed_gun_emplacements) return nullptr;
-        kind = rules.weapon_set == kRandomPickupSet ? int32_t(Rand_Rand(kRandomPickupSet)) : rules.weapon_set;
+        kind = rules.weapon_set == kRandomPickupSet ? int32_t(Rand_Rand(kRandomPickupSet)) :
+               rules.weapon_set == kCustomPickupSet ? 0 : rules.weapon_set;
     } else if (mp == 0) {
         kind = 0xb;
     } else {

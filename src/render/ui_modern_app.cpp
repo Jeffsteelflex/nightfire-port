@@ -14,6 +14,7 @@
 #include "data/pack_images.h"
 #include "engine/menu_frontend.h"
 #include "engine/menu_modern.h"
+#include "engine/pc_text.h"
 #include "engine/pickup.h"
 #include "engine/player_weapon.h"
 #include "engine/txt.h"
@@ -22,6 +23,7 @@
 #include "platform/os.h"
 #include "platform/psi_2d.h"
 #include "platform/psi_input.h"
+#include "platform/settings.h"
 #include "render/renderer.h"
 
 namespace nf {
@@ -43,6 +45,10 @@ std::string read_text(const std::wstring& path, bool* ok) {
 
 // A câmera dos menus do jogo (Menu_CreateSprite).
 constexpr uint32_t kMenuCamera = 7;
+
+constexpr const char* kCustomSetSection = "multiplayer";
+constexpr std::array<const char*, kPickupSlotsPerSet> kCustomSetKeys{
+    "custom_starting", "custom_common", "custom_standard", "custom_specialist", "custom_signature"};
 
 uint32_t pickup_thumbnail_key(int klass) { return 0x80000000u | uint32_t(klass); }
 
@@ -107,22 +113,28 @@ bool ModernUiApp::open_pause(ui::PauseScreen::Tab tab) {
     return true;
 }
 
-void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files) {
+void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files,
+                                    Settings* arena_settings) {
     arena_entries_ = std::move(entries);
     Menu_PortSetArenaPicker(available_ && !arena_entries_.empty());
     arena_pickup_counts_.clear();
     weapon_set_preview_ = available_ && weapon_preview_files != nullptr;
     if (!weapon_set_preview_) return;
 
-    std::map<int, uint32_t> missing_images;
-    for (int set = 0; set < kRandomPickupSet; ++set) {
+    arena_settings_ = arena_settings;
+    CustomWeaponSet saved{};
+    if (arena_settings_ != nullptr) {
         for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
-            const int item = Pickup_WeaponForSet(set, slot);
-            if (item == 0) continue;
-            const int klass = weapon_def(item)->klass;
-            if (klass <= 0 || klass >= kWeaponCount || renderer_->ui_image(weapon_wheel_icon(klass)) != nullptr) continue;
-            if (const uint32_t model = weapon_def(klass)->pickup_model; model != 0) missing_images.emplace(klass, model);
+            const int id = arena_settings_->get_int(kCustomSetSection, kCustomSetKeys[slot], 0);
+            if (id > 0 && id < kWeaponSlots) saved[slot] = int16_t(id);
         }
+    }
+    custom_weapon_set_ = Pickup_ValidateCustomSet(saved);
+
+    std::map<int, uint32_t> missing_images;
+    for (int klass = 1; klass < kWeaponSlots; ++klass) {
+        if (!Pickup_CanCustomizeWeapon(klass, 1) || renderer_->ui_image(weapon_wheel_icon(klass)) != nullptr) continue;
+        missing_images.emplace(klass, weapon_def(klass)->pickup_model);
     }
 
     for (const ArenaMenuEntry& arena : arena_entries_) {
@@ -241,29 +253,42 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled, bool ar
                                                                 0, 0, 0, 0, 0x1000327};
         std::vector<ui::ArenaSetup::Entry> weapon_sets;
         for (uint32_t i = 0; i < names.size(); ++i) weapon_sets.push_back(entry(i, names[i], descriptions[i], 0));
-        std::vector<ui::ArenaSetup::WeaponSet> weapon_details;
+        ui::ArenaSetup::WeaponPreview preview{};
         if (weapon_set_preview_) {
-            weapon_details.resize(kPickupSets);
+            preview.sets.resize(kPickupSets + 1);
+            preview.saved = custom_weapon_set_;
+            const auto weapon_entry = [&](int klass) -> ui::ArenaSetup::Weapon {
+                uint32_t image = weapon_wheel_icon(klass);
+                if (renderer_->ui_image(image) == nullptr) image = pickup_thumbnail_key(klass);
+                if (renderer_->ui_image(image) == nullptr) image = 0;
+                return {from_label(weapon_def(klass)->name_label), image, int16_t(klass), Pickup_CanCustomizeWeapon(klass, 0)};
+            };
             for (int set = 0; set < kRandomPickupSet; ++set) {
                 for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
                     const int item = Pickup_WeaponForSet(set, slot);
                     if (item == 0) continue;
                     const int klass = weapon_def(item)->klass;
-                    if (klass <= 0 || klass >= kWeaponCount) continue;
-                    const uint32_t label = weapon_def(klass)->name_label;
-                    uint32_t image = weapon_wheel_icon(klass);
-                    if (renderer_->ui_image(image) == nullptr) image = pickup_thumbnail_key(klass);
-                    if (renderer_->ui_image(image) == nullptr) image = 0;
-                    weapon_details[set][slot] = {from_label(label), image};
+                    if (klass > 0 && klass < kWeaponSlots) preview.sets[set][slot] = weapon_entry(klass);
                 }
             }
+            for (int klass = 1; klass < kWeaponSlots; ++klass) {
+                if (!Pickup_CanCustomizeWeapon(klass, 1)) continue;
+                auto weapon = weapon_entry(klass);
+                // The two SG5 models share a HUD name. Label the Cloak and Dagger variant using its preset.
+                if (klass == 0x16) weapon.name += L" (" + from_label(names[9]) + L")";
+                if (!weapon.name.empty()) preview.catalog.push_back(std::move(weapon));
+            }
+            std::sort(preview.catalog.begin(), preview.catalog.end(), [](const auto& left, const auto& right) {
+                return left.name < right.name;
+            });
+            weapon_sets.push_back({kCustomPickupSet, ui::widen(PcText_Utf8(PcText::ArenaCustomWeaponSet, PcText_Language())), {}});
         }
         // P_MPENVIROMODS_Handler: Near, Far, Random.
         ui::ArenaSetup::RespawnChoices respawn_choices{
             entry(0, 0x1b0, 0x100002f, 0), entry(1, 0x1b1, 0x1000030, 0), entry(2, 0x1b2, 0x1000031, 0),
         };
         arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets),
-                    std::move(respawn_choices), std::exchange(arena_setup_resume_, {}), std::move(weapon_details));
+                    std::move(respawn_choices), std::exchange(arena_setup_resume_, {}), std::move(preview));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {
@@ -294,6 +319,15 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled, bool ar
     if (arena_.active()) {
         if (s.page != kMmFeMain) arena_.close();
         else chosen_arena_ = arena_.frame(dt, ui_in, cv, tokens_);
+        if (const auto saved = arena_.take_custom_set()) {
+            custom_weapon_set_ = *saved;
+            if (arena_settings_ != nullptr) {
+                for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+                    arena_settings_->set_int(kCustomSetSection, kCustomSetKeys[slot], (*saved)[slot]);
+                }
+                if (!arena_settings_->save()) std::fprintf(stderr, "Could not save the custom weapon set.\n");
+            }
+        }
         if (!arena_.active()) {
             Menu_PortCloseArenaPicker();
             front_.release_input();
@@ -410,6 +444,9 @@ void ModernUiApp::draw(const std::vector<DrawItem>& overlay, const FrameParams& 
             ui::draw_background(background, setup_frame, 1.0f);
             renderer_->draw_modern(background, cv);
         }
+        ui::DrawList backdrop;
+        arena_.draw_back(backdrop, setup_frame);
+        if (!backdrop.cmds.empty()) renderer_->draw_modern(backdrop, cv);
         ui::ImageList images;
         arena_.images(images, setup_frame);
         draw_images(images, cv, frame);

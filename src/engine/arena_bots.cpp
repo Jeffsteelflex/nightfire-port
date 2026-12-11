@@ -21,6 +21,15 @@
 #include "engine/vecmath.h"
 
 namespace nf::solo_arena::bots {
+
+bool can_use_weapon(int weapon) {
+    if (weapon <= 1 || weapon >= kWeaponSlots) return false;
+    const auto& def = *weapon_def(weapon);
+    // Weapons requiring manual deployment or remote control use different action paths.
+    return def.id == weapon && def.bullets != 0 && def.clip > 0 && def.ammo_type > 0 &&
+           def.ammo_type < kAmmoTypes && def.range > 0.0f && def.damage > 0.0f;
+}
+
 namespace {
 
 constexpr int kFallbackPistol = 2;
@@ -47,14 +56,6 @@ BotState& state(int slot) { return states[slot - kFirstBot]; }
 const BotSettings& settings(int slot) { return rules().bots[slot - kFirstBot]; }
 int level(int value) { return std::clamp(value, 0, 4); }
 uint32_t frames(float seconds) { return uint32_t(seconds * FRAME_RATE + 0.5f); }
-
-bool usable(int weapon) {
-    if (weapon <= 1 || weapon >= kWeaponSlots) return false;
-    const auto& def = *weapon_def(weapon);
-    // Weapons requiring manual deployment or remote control use different action paths.
-    return def.id == weapon && def.bullets != 0 && def.clip > 0 && def.ammo_type > 0 &&
-           def.ammo_type < kAmmoTypes && def.range > 0.0f && def.damage > 0.0f;
-}
 
 int weapon_class(int item) {
     return item > 0 && item < kWeaponSlots ? weapon_def(item)->klass : 0;
@@ -150,12 +151,12 @@ void spawn(Drone_tag* drone, int slot) {
     bot = {};
     bot.last_killer = killer;
     int weapon = weapon_class(Pickup_WeaponForSet(rules().weapon_set, 0));
-    if (!usable(weapon)) {
-        for (int index = 1; index < kPickupSlotsPerSet && !usable(weapon); ++index) {
+    if (!can_use_weapon(weapon)) {
+        for (int index = 1; index < kPickupSlotsPerSet && !can_use_weapon(weapon); ++index) {
             weapon = weapon_class(Pickup_WeaponForSet(rules().weapon_set, index));
         }
     }
-    if (!usable(weapon)) weapon = kFallbackPistol;
+    if (!can_use_weapon(weapon)) weapon = kFallbackPistol;
     const auto& def = *weapon_def(weapon);
     bot.owned[weapon] = true;
     bot.magazine[weapon] = def.clip;
@@ -234,7 +235,7 @@ bool wants_pickup(int slot, const PICKUPINFO& pickup) {
     if (pickup.kind == kPickupArmour) return bot.armour < kMaxArmour;
     if (pickup.kind != kPickupWeapon && pickup.kind != kPickupAmmo) return false;
     const int weapon = weapon_class(pickup.item);
-    if (!usable(weapon) || pickup.count == 0) return false;
+    if (!can_use_weapon(weapon) || pickup.count == 0) return false;
     const auto& def = *weapon_def(weapon);
     return (pickup.kind == kPickupWeapon && !bot.owned[weapon]) ||
            (bot.owned[weapon] && ammo_room(bot, def) > 0);
@@ -267,7 +268,7 @@ void grant_set_weapon(int slot, int set) {
     for (int index = 1; index < kPickupSlotsPerSet; ++index) {
         const int16_t item = Pickup_WeaponForSet(set, index);
         const int weapon = weapon_class(item);
-        if (!usable(weapon) || state(slot).owned[weapon]) continue;
+        if (!can_use_weapon(weapon) || state(slot).owned[weapon]) continue;
         PICKUPINFO reward{};
         reward.kind = kPickupWeapon;
         reward.item = uint16_t(item);

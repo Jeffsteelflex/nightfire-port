@@ -362,7 +362,7 @@ TEST(arena_weapon_set_preview_confirms_or_discards_the_browsed_preset) {
     details[1][0] = {L"Wolfram PP7", 0x30000f3};
     ui.setup.open({{0x07000024, L"Skyrail", {}, 0, 0, 0, ArenaSetup::PickupCounts{5, 8, 4, 4, 2}}},
                   {{kArenaScenario, L"Arena", {}}}, {}, {{0, L"Normal", {}}, {1, L"Pistols", {}}, {kRandomPickupSet, L"Random", {}}},
-                  {}, {.level = 0x07000024}, std::move(details));
+                  {}, {.level = 0x07000024}, {.sets = std::move(details)});
     for (int row = 0; row < 3; ++row) ui.press(Down);
     ui.press(Return);
     ui.press(Down);
@@ -396,4 +396,58 @@ TEST(arena_weapon_set_preview_confirms_or_discards_the_browsed_preset) {
     ui.press(Escape);
     for (int row = 0; row < 3; ++row) ui.press(Up);
     CHECK(ui.press(Return).rules.weapon_set == 1);
+}
+
+TEST(custom_weapon_set_edits_each_slot_and_commits_the_draft_only_on_confirm) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    using Page = ArenaSetup::Page;
+    SetupInput ui;
+    const CustomWeaponSet original{6, 28, 30, 25, 44};
+    ArenaSetup::WeaponPreview preview{
+        .sets = std::vector<ArenaSetup::WeaponSet>(kPickupSets + 1),
+        .catalog = {{L"Frinesi Auto 12", 1, 28, true}, {L"Phoenix Ronin", 2, 82, false},
+                    {L"Wolfram P2K", 3, 6, true}, {L"Winter Tactical Sniper", 4, 30, true},
+                    {L"SG5 Commando", 5, 25, true}, {L"AT-420 Sentinel", 6, 44, true}},
+        .saved = original,
+    };
+    std::vector<ArenaSetup::Entry> presets(kPickupSets + 1);
+    for (int i = 0; i <= kCustomPickupSet; ++i) presets[i].id = uint32_t(i);
+    ui.setup.open({{0x07000024, L"Skyrail", {}}}, {{kArenaScenario, L"Arena", {}}}, {},
+                  std::move(presets), {}, {.level = 0x07000024}, std::move(preview));
+    for (int row = 0; row < 3; ++row) ui.press(Down);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Left);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::WeaponCatalog && ui.setup.describe().ends_with("slot 0 choices 5"));
+    ui.press(Up);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::WeaponSets);
+    CHECK(!ui.setup.take_custom_set().has_value());
+    ui.press(Escape);
+    ui.press(Return);
+    ui.press(Left);
+    ui.press(Return);
+    CHECK(ui.setup.describe().find("focus 1 ") != std::string::npos);  // P2K was restored.
+    ui.press(Escape);
+    ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.describe().ends_with("slot 1 choices 6"));
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Down);
+    ui.press(Down);
+    ui.press(Down);
+    ui.press(Return);
+    const auto saved = ui.setup.take_custom_set();
+    const CustomWeaponSet expected{6, 82, 30, 25, 44};
+    CHECK(saved == expected && ui.setup.page() == Page::PlayerMods);
+    ui.press(Escape);
+    for (int row = 0; row < 3; ++row) ui.press(Up);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.weapon_set == kCustomPickupSet);
+    CHECK(launch.rules.custom_weapons == expected);
 }

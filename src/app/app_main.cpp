@@ -2119,7 +2119,8 @@ int nf_app_main(int argc, wchar_t** argv) {
         // Os ícones da roda de armas: as imagens do dossiê do pacote do menu, lidas do FILES.BIN uma vez (as tabelas
         // ds_weapons/ds_gadgets já vieram do ELF).
         if (modern.available()) modern.load_wheel_icons(files);
-        modern.set_arena_entries(std::move(arena_entries), opt.weapon_set_preview ? &files : nullptr);
+        modern.set_arena_entries(std::move(arena_entries), opt.weapon_set_preview ? &files : nullptr,
+                                 opt.can_save_settings ? &nf::settings() : nullptr);
 
         // Só do PC: as opções de vídeo (platform/video_settings.h) em vigor e o controlador com que a página
         // de opções do menu (engine/menu_pc_options.h) as aplica e grava no nightfire.ini.

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdint>
 
+#include "engine/weapon_set.h"
+
 struct obj_tag;
 struct _VECTOR;
 
@@ -76,6 +78,7 @@ struct Rules {
     bool grapple = true;
     MiniVehicles mini_vehicles = MiniVehicles::Off;
     int weapon_set = 0;
+    CustomWeaponSet custom_weapons{};
     SpawnMode spawn_mode = SpawnMode::Random;
 
     Team player_team = Team::MI6;

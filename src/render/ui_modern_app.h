@@ -30,6 +30,7 @@
 namespace nf {
 
 class FilesBin;
+class Settings;
 class Renderer;
 struct DrawItem;
 struct FrameParams;
@@ -71,7 +72,8 @@ public:
         movie_ = shown;
         movie_loop_ = looping;
     }
-    void set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files = nullptr);
+    void set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files = nullptr,
+                           Settings* arena_settings = nullptr);
     solo_arena::Launch take_arena();
     bool arena_results_active() const { return arena_results_.active(); }
     ui::ArenaResults::Action take_arena_result_action();
@@ -108,6 +110,8 @@ private:
     std::vector<ArenaMenuEntry> arena_entries_;
     std::map<uint32_t, ui::ArenaSetup::PickupCounts> arena_pickup_counts_;
     bool weapon_set_preview_ = false;
+    CustomWeaponSet custom_weapon_set_{};
+    Settings* arena_settings_ = nullptr;
     solo_arena::Launch chosen_arena_;
     ui::WarningScreen warning_;
     ui::Cat last_ = ui::Cat::Video;
