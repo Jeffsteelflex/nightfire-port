@@ -16,6 +16,10 @@ constexpr int kNoAgent = -1;
 constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kTeamArenaScenario = 0x20000002;
 constexpr uint32_t kCaptureTheFlagScenario = 0x20000004;
+constexpr uint32_t kUplinkScenario = 0x60000008;
+constexpr int kUplinkDishCount = 3;
+constexpr int kUplinkScoreLimit = 10;
+constexpr float kUplinkPointTicks = 5.0f * 60.0f;
 constexpr uint32_t kTopAgentScenario = 0x10;
 constexpr int kTopAgentLives = 10;
 constexpr uint32_t kKingOfTheHillScenario = 0x40000800;
@@ -80,9 +84,10 @@ struct Rules {
     bool has_opposing_bot() const;
     bool top_agent() const { return scenario == kTopAgentScenario; }
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
+    bool uplink_game() const { return scenario == kUplinkScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
-        return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario || capture_the_flag();
+        return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario || capture_the_flag() || uplink_game();
     }
     Team team_of(int slot) const;
 };
@@ -124,8 +129,11 @@ struct Round {
     uint32_t scenario = kArenaScenario;
     std::array<int, kAgentCount> hill_points{};
     std::array<float, kAgentCount> hill_ticks{};
+    std::array<float, kAgentCount> uplink_ticks{};
+    std::array<float, 2> uplink_team_ticks{};
 
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
+    bool uplink_game() const { return scenario == kUplinkScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
     bool top_agent() const { return scenario == kTopAgentScenario; }
@@ -143,6 +151,7 @@ struct Round {
     bool eliminate(int victim, int killer);
     bool capture(int carrier);
     void add_hill_time(unsigned occupants, float ticks);
+    void add_uplink_time(const std::array<int, kUplinkDishCount>& holders, float ticks);
     unsigned advance(float ticks);
 
 private:

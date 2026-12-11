@@ -11,6 +11,7 @@
 #include "engine/anim.h"
 #include "engine/arena_flags.h"
 #include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/build.h"
 #include "engine/drone.h"
 #include "engine/game.h"
@@ -76,6 +77,7 @@ int Round::standing_score(int slot) const {
     if (top_agent()) return lives_left(slot);
     if (capture_the_flag()) return captures[slot];
     if (hill_game()) return hill_points[slot];
+    if (uplink_game()) return int(uplink_ticks[slot] / kUplinkPointTicks);
     return score[slot];
 }
 
@@ -137,7 +139,7 @@ bool Round::eliminate(int victim, int killer) {
         if (enemy) ++score[killer];
         const int points = enemy ? 1 : -1;
         if (hill_game()) hill_points[killer] += points;
-        if (team_game() && !capture_the_flag()) team_scores[int(teams[killer])] += points;
+        if (team_game() && !capture_the_flag() && !uplink_game()) team_scores[int(teams[killer])] += points;
     }
     check_score();
     if (!finished() && !eliminated(victim)) respawn[victim] = kRespawnTicks;
@@ -161,6 +163,19 @@ void Round::add_hill_time(unsigned occupants, float ticks) {
         hill_ticks[slot] -= float(points) * kHillPointTicks;
         hill_points[slot] += points;
         if (team_game()) team_scores[int(teams[slot])] += points;
+    }
+    check_score();
+}
+
+void Round::add_uplink_time(const std::array<int, kUplinkDishCount>& holders, float ticks) {
+    if (!uplink_game() || finished() || ticks <= 0.0f) return;
+    for (const int slot : holders) {
+        if (!participates(slot) || teams[slot] == Team::None) continue;
+        uplink_ticks[slot] += ticks;
+        uplink_team_ticks[int(teams[slot])] += ticks;
+    }
+    for (int side = 0; side < int(team_scores.size()); ++side) {
+        team_scores[side] = int(uplink_team_ticks[side] / kUplinkPointTicks);
     }
     check_score();
 }
@@ -409,6 +424,7 @@ void MP_Init() {
     ctf::reset();
     bots::reset();
     hill::reset();
+    uplink::reset();
     bot_enabled = false;
     killers.fill(kNoAgent);
     arena_bots.fill(nullptr);
@@ -468,6 +484,7 @@ void MP_Update() {
     }
     ctf::update(match, FRAME_RATE_MUL);
     hill::update(match, FRAME_RATE_MUL);
+    uplink::update(match, FRAME_RATE_MUL);
     const unsigned due = match.advance(FRAME_RATE_MUL);
     if ((due & (1u << kHuman)) != 0) respawn_player();
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
@@ -536,7 +553,7 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         return 0;
     }
     if (observer == nullptr) return 0;
-    static std::array<RADAROBJ, kMaxBots + 2> contacts{};
+    static std::array<RADAROBJ, kMaxBots + kUplinkDishCount> contacts{};
     uint32_t count = 0;
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
         const obj_tag* bot = live_agent(slot);
@@ -555,6 +572,14 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         for (Team team : {Team::Phoenix, Team::MI6}) {
             if (const obj_tag* flag = ctf::flag_object(team)) {
                 contacts[count++] = {flag->pos, team == Team::Phoenix ? 0xd22d35ffu : 0x2d61d2ffu, flag_icon};
+            }
+        }
+    }
+    if (rules().uplink_game()) {
+        constexpr uint16_t dish_icon = 2;
+        for (int index = 0; index < kUplinkDishCount; ++index) {
+            if (const obj_tag* dish = uplink::dish_object(index)) {
+                contacts[count++] = {dish->sphere, uplink::colour(uplink::owner(index)), dish_icon};
             }
         }
     }

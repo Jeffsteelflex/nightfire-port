@@ -8,6 +8,7 @@
 #include "engine/anim.h"
 #include "engine/arena_flags.h"
 #include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/drone.h"
 #include "engine/gameflow.h"
 #include "engine/gamestate.h"
@@ -183,7 +184,8 @@ obj_tag* choose_opponent(Drone_tag* drone, int slot) {
                 if (guard != nullptr) cost += 2.0f * Vec_SqDist3D(&agent->pos, &guard->pos);
                 break;
             case BotPersonality::Judge:
-                priority = float(round().hill_game() ? round().hill_points[other] : round().score[other]);
+                priority = float((round().hill_game() || round().uplink_game()) ? round().standing_score(other)
+                                                                                 : round().score[other]);
                 break;
             case BotPersonality::Vengeful:
                 priority = other == state(slot).last_killer ? 1.0f : 0.0f;
@@ -206,6 +208,9 @@ obj_tag* objective(Drone_tag* drone, int slot) {
     const auto& config = settings(slot);
     const bool busy = fighting(drone, 7.0f + level(config.aggression));
     const bool berserker = config.personality == BotPersonality::Berserker;
+    if (rules().uplink_game()) {
+        return busy || berserker ? nullptr : uplink::bot_goal(slot, config.personality == BotPersonality::Guardian);
+    }
     if (rules().capture_the_flag() && ctf::flag_carrier(opposing_team(round().teams[slot])) == slot) {
         return ctf::bot_goal(slot, true);
     }

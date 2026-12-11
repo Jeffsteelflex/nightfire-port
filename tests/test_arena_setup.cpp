@@ -18,7 +18,8 @@ struct SetupInput {
                    {{0, L"Quick Game", {}}, {1, L"Arena", {}}, {0x20000002, L"Team Arena", {}}, {0x20000004, L"Capture the Flag", {}},
                     {nf::solo_arena::kKingOfTheHillScenario, L"King of the Hill", {}},
                     {nf::solo_arena::kTeamKingOfTheHillScenario, L"Team King of the Hill", {}},
-                    {nf::solo_arena::kTopAgentScenario, L"Top Agent", {}}},
+                    {nf::solo_arena::kTopAgentScenario, L"Top Agent", {}},
+                    {nf::solo_arena::kUplinkScenario, L"Uplink", {}}},
                    {{0, L"Bond", {}, 0, nf::solo_arena::kBondSkin}, {1, L"Drake", {}, 0, 0x50000a5, 0x21b}},
                    {{0, L"Normal", {}}, {1, L"Pistols", {}}, {2, L"Random", {}}},
                    {{{0, L"Near", {}}, {1, L"Far", {}}, {2, L"Random", {}}}});
@@ -300,4 +301,24 @@ TEST(arena_setup_applies_duration_and_lives_to_top_agent) {
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.top_agent());
     CHECK(launch.rules.lives == kTopAgentLives - 1 && launch.rules.duration_minutes == 1);
+}
+
+TEST(arena_setup_launches_uplink_with_team_options_and_a_dish_score_limit) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    SetupInput ui;
+    ui.press(Return);
+    ui.press(Return);
+    for (int i = 0; i < 6; ++i) ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == ArenaSetup::Page::Team);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.uplink_game());
+    CHECK(launch.rules.score_limit == kUplinkScoreLimit && launch.rules.player_team == Team::Phoenix);
+    CHECK(launch.rules.has_opposing_bot());
 }

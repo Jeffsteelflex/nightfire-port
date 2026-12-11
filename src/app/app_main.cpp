@@ -214,6 +214,7 @@
 #include "engine/solo_arena.h"
 #include "engine/arena_flags.h"
 #include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/player_weapon.h"
 #include "engine/copter.h"
 #include "engine/bullet.h"
@@ -1044,6 +1045,14 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
             const _VECTOR& at = hill::marker()->pos;
             std::fprintf(f, "arena hill pos %.3f %.3f %.3f player_points %d progress %.2f\n",
                          at.x, at.y, at.z, match.hill_points[kHuman], match.hill_ticks[kHuman]);
+        }
+        if (rules.uplink_game()) {
+            for (int index = 0; index < kUplinkDishCount; ++index) {
+                if (const obj_tag* dish = uplink::dish_object(index)) {
+                    std::fprintf(f, "arena uplink %d team %u pos %.3f %.3f %.3f\n", index + 1,
+                                 unsigned(uplink::owner(index)), dish->pos.x, dish->pos.y, dish->pos.z);
+                }
+            }
         }
         if (match.team_game()) {
             std::fprintf(f, "arena teams phoenix %d mi6 %d winner %d player_team %d spawn_group %d friendly_fire %d\n",

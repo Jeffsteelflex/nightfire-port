@@ -18,6 +18,7 @@
 #include "engine/emitter.h"
 #include "engine/arena_flags.h"
 #include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/gunimp.h"
 #include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
@@ -57,8 +58,6 @@ bool multiplayer() {
 // Os pontos candidatos são guardados para o sorteio em MP_Start.
 bool show_objective_placeholder(uint32_t marker, uint32_t scenario) {
     switch (marker) {
-        case 2:  // antena Uplink
-            return scenario == 0x60000008;
         case 4:  // terminal de espionagem
             return scenario == 0x20000100;
         default:
@@ -194,6 +193,10 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
                     nf::solo_arena::ctf::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
                 } else if (rules.hill_game()) {
                     if (level->params[0] == 9) nf::solo_arena::hill::register_marker(&pos, &rot, glist);
+                } else if (rules.uplink_game()) {
+                    if (level->params[0] == nf::solo_arena::uplink::kDishMarker) {
+                        nf::solo_arena::uplink::register_dish(&pos, &rot, glist);
+                    }
                 } else if (show_objective_placeholder(level->params[0], rules.scenario)) {
                     pending("MP_RegisterMPObject");
                 }

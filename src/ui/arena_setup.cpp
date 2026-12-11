@@ -13,6 +13,8 @@ using solo_arena::kArenaScenario;
 using solo_arena::kCaptureTheFlagScenario;
 using solo_arena::kTeamArenaScenario;
 using solo_arena::kTopAgentScenario;
+using solo_arena::kUplinkScenario;
+using solo_arena::kUplinkScoreLimit;
 using solo_arena::kHillScoreLimit;
 using solo_arena::is_hill_scenario;
 using solo_arena::Team;
@@ -110,7 +112,8 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
             const bool needs_bots = action == Scenario &&
-                                    (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario || entry.id == kTopAgentScenario ||
+                                    (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
+                                     entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
                                      is_hill_scenario(entry.id));
             const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
@@ -199,6 +202,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                 return {{text(PcText::ArenaLives), Lives, std::to_wstring(rules.lives), text(PcText::ArenaLivesHelp)}, duration};
             }
             const PcText help = rules.hill_game() ? PcText::ArenaHillRule :
+                                rules.uplink_game() ? PcText::ArenaUplinkRule :
                                 rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
             return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
         }
@@ -268,9 +272,13 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
             go(Page::Scenario, entry != scenarios_.end() ? int(entry - scenarios_.begin()) : 0);
             break;
         }
-        case Scenario:
-            if (setup_.rules.hill_game() != is_hill_scenario(row.id)) {
-                setup_.rules.score_limit = is_hill_scenario(row.id) ? kHillScoreLimit : solo_arena::kScoreLimit;
+        case Scenario: {
+            const auto score_limit = [](uint32_t scenario) {
+                if (scenario == kUplinkScenario) return kUplinkScoreLimit;
+                return is_hill_scenario(scenario) ? kHillScoreLimit : solo_arena::kScoreLimit;
+            };
+            if (score_limit(setup_.rules.scenario) != score_limit(row.id)) {
+                setup_.rules.score_limit = score_limit(row.id);
             }
             setup_.rules.scenario = row.id;
             if (setup_.rules.team_game()) {
@@ -279,6 +287,7 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
                 go(Page::Character);
             }
             break;
+        }
         case PlayerTeam:
             setup_.rules.player_team = Team(row.id);
             go(Page::Character);

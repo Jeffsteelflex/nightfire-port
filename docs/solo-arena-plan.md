@@ -7,7 +7,7 @@ From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, se
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
 - **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Set its movement speed, personality, aggression, accuracy, reaction time, and recovery rate in **Bot settings**. Return to **Match options** and choose **Start match**.
-- **Game rules**. Set **Duration** to a time limit or leave it **Unlimited**. Set the score limit for Arena, Team Arena, Capture the Flag, and both hill scenarios. In Top Agent, set **Lives**. The clock stops while you pause. If time runs out, the player or team in the lead wins, and a tied lead is a draw.
+- **Game rules**. Set **Duration** to a time limit or leave it **Unlimited**. Set the score limit for Arena, Team Arena, Capture the Flag, Uplink, and both hill scenarios. In Top Agent, set **Lives**. The clock stops while you pause. If time runs out, the player or team in the lead wins, and a tied lead is a draw.
 - **Player modifiers**. Choose from 11 weapon presets and toggle professional mode or location damage. Weapon sets control starting weapons and the map's weapon slots. Bots start with the first weapon they can use from the set and can collect weapons, ammo, and armor during play. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns.
 - **Environment**. Choose **Random** (the default), **Near**, or **Far** under **Respawn**. Players and bots use the map's spawn positions and facing directions when entering or respawning. **Near** favors the spawn closest to a living opponent. **Far** favors the spawn whose closest living opponent is farthest away. With no living opponent, the game picks a point at random.
 - **Fixed Gun Emplacements**. Turn this on to add mounted guns where the map has placements. Approach a gun and press Action to mount it. Aim and fire with your normal controls, then press Action to dismount.
@@ -36,6 +36,12 @@ In **AI bots**, enable at least one opponent, then choose each bot's **Team** in
 
 Teams score one point per opponent eliminated. A team kill or self-inflicted death costs the team one point. A death without an attacker awards no point. The first team to the score limit wins. The HUD shows your team's score first, followed by the opposing score and your own kills and deaths. Radar shows MI6 in blue and Phoenix in red. Initial spawns and respawns use points assigned to each player's team.
 
+## Uplink
+
+Choose **Uplink** and pick a team. Each arena with bot support has three neutral satellite dishes. Walk up to a dish to claim it for your team. An opponent can take it when your team is off the dish. The dish, its radar marker, and the HUD indicator show who controls it. Gray is neutral, blue is MI6, and red is Phoenix.
+
+Each dish generates one point per five seconds for its team. Two dishes score twice as fast, and three score three times as fast. Kills and deaths appear in the match results alongside each agent's contribution from the dishes they claimed. The first team to reach the score limit with the lead wins. A timed match uses the same score when time expires.
+
 ## Top Agent
 
 Choose **Top Agent** on any arena with bot support. Each death uses a life. Agents respawn while they have lives left. The last surviving agent wins. If time expires or the local player runs out of lives with multiple bots still in play, the agent with the most remaining lives wins. A tied lead is a draw.
@@ -58,7 +64,7 @@ The default **Score limit** is 10 and can be changed under **Game rules**. A pla
 
 ## Objective markers
 
-The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. Capture the Flag creates its flags and bases from these records as touch objectives. Both King of the Hill modes use the hill marker's mesh bounds as their scoring zone. Uplink dishes and Industrial Espionage terminals are still render-only placeholders.
+The map loader reads the objective marker kind from parameter 0 of placement type `0x26`. The PS2 executable filters these records by scenario before creating an object. Arena and Team Arena use none of them. Capture the Flag creates its flags and bases from these records as touch objectives. Both King of the Hill modes use the hill marker's mesh bounds as their scoring zone. Uplink creates three dishes that change team when touched. Industrial Espionage terminals are still render-only placeholders.
 
 The disc's Demolition and Protection targets, Industrial Espionage disc locations, and GoldenEye components are candidates. The PS2 match-start logic chooses from the relevant candidates. Keep them out of the placeholder pass so the map does not display every potential location.
 

@@ -13,6 +13,7 @@
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
 #include "engine/arena_bots.h"
+#include "engine/arena_uplink.h"
 
 #include <cmath>
 #include <cstring>
@@ -934,8 +935,12 @@ bool steer_arena_bot(DCVars_tag* dcv) {
     const uint32_t route = NDrone2_MoveToObject(dcv, target, d->route.arrive, 1);
     d->route.arrive = combat_arrival;
     if (route == 10) return true;  // The route requested a door-opening state.
-    if (route > kRouteArrived || (resupply && route == kRouteArrived)) {
+    const bool dish_out_of_reach = rules().uplink_game() && !resupply && route == kRouteArrived &&
+                                   !uplink::can_touch_dish(dcv->obj, target);
+    if (route > kRouteArrived || (resupply && route == kRouteArrived) || dish_out_of_reach) {
         if (resupply) bots::abandon_pickup(slot);
+        else if (rules().uplink_game()) uplink::bot_route_failed(slot, target);
+        if (dish_out_of_reach) AINetwork_InvalidateRoute(&d->route);
         return false;
     }
     if (route == kRouteArrived && Vec_SqDist2D(&target->pos, &d->goal_target.pos.pos) > 0.25f) {

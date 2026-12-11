@@ -42,6 +42,7 @@
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_uplink.h"
 #include "engine/objects.h"
 #include "engine/bullet.h"
 #include "engine/drone.h"
@@ -1511,11 +1512,11 @@ void HUD_CreateMPScorePane(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* crea
     shift_sprites(b, pane, create);
     P32<sprite>* s = pane->sprites;
     for (int32_t i = 0; i < 7; ++i) HUD_FixMP(s[i], int16_t(b->player));
-    const uint32_t game = mp_u32(0x1a4);
+    const uint32_t game = ResetMap_IsSoloArena() ? nf::solo_arena::rules().scenario : mp_u32(0x1a4);
     if (game == 0x400) {
         s[1]->y = int16_t(s[1]->y - 0x10);
         s[2]->y = int16_t(s[2]->y - 0x20);
-    } else if (game == 0x60000008) {
+    } else if (game == nf::solo_arena::kUplinkScenario) {
         s[1]->y = int16_t(s[1]->y - 0x30);
         s[2]->y = int16_t(s[2]->y - 0x30);
         s[6]->y = int16_t(s[6]->y - 0x30);
@@ -1627,20 +1628,14 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
         assassin_icons();
         return;
     }
-    if (game != 0x60000008) return;
-    icon_a->priority = 0x1e;
-    icon_b->priority = 0x1e;
-    icon_c->priority = 0x1e;
-    sprite* uplinks[3] = {icon_a, icon_b, icon_c};
-    for (int16_t i = 0; i < 3; ++i) {
-        const int32_t status = MP_getUplinkStatus(i);
-        uint32_t colour;
-        if (status == 1) colour = 0x2d61d2ffu;
-        else if (status == 0) colour = 0xd22d35ffu;
-        else if (status == 2) colour = 0x7f7f7fffu;
-        else if (i == 2) return;
-        else continue;
-        uplinks[i]->colour = colour;
+    using namespace nf::solo_arena;
+    if (game != kUplinkScenario) return;
+    sprite* icons[kUplinkDishCount] = {icon_a, icon_b, icon_c};
+    for (int16_t i = 0; i < kUplinkDishCount; ++i) {
+        if (solo && uplink::dish_object(i) == nullptr) continue;
+        const int32_t status = solo ? int(uplink::owner(i)) : MP_getUplinkStatus(i);
+        icons[i]->priority = 0x1e;
+        if (status >= 0 && status <= int(Team::None)) icons[i]->colour = uplink::colour(Team(status));
     }
 }
 

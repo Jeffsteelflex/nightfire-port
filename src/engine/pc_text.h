@@ -371,6 +371,8 @@ enum class PcText : uint16_t {
     ArenaFinishRule,
     ArenaCaptureRule,
     ArenaHillRule,
+    ArenaUplinkRule,
+    ArenaUplinkCaptured,
     ArenaHillEntered,
     ArenaNeedsBot,
     ArenaFlagTaken,

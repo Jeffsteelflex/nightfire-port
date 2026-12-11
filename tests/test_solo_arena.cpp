@@ -214,3 +214,24 @@ TEST(top_agent_resolves_the_round_if_the_only_local_player_is_eliminated) {
     CHECK(match.eliminate(kHuman, kFirstBot));
     CHECK(match.result().reason == FinishReason::OutOfLives && match.winner() == kFirstBot + 1);
 }
+
+TEST(uplink_scores_for_controlled_dishes_and_gives_no_objective_points_for_kills) {
+    Rules rules;
+    rules.scenario = kUplinkScenario;
+    rules.score_limit = 5;
+    Round match;
+    match.begin(rules);
+
+    match.add_uplink_time({kNoAgent, kNoAgent, kNoAgent}, kUplinkPointTicks);
+    CHECK(match.team_scores[int(Team::MI6)] == 0 && match.team_scores[int(Team::Phoenix)] == 0);
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.score[kFirstBot] == 1 && match.team_scores[int(Team::Phoenix)] == 0);
+
+    match.add_uplink_time({kHuman, kHuman, kFirstBot}, kUplinkPointTicks);
+    CHECK(match.team_scores[int(Team::MI6)] == 2 && match.team_scores[int(Team::Phoenix)] == 1);
+    CHECK(match.standing_score(kHuman) == 2 && match.standing_score(kFirstBot) == 1);
+    match.add_uplink_time({kHuman, kHuman, kHuman}, kUplinkPointTicks);
+    CHECK(match.result().reason == FinishReason::ScoreLimit && match.winning_team() == Team::MI6);
+    match.add_uplink_time({kFirstBot, kFirstBot, kFirstBot}, kUplinkPointTicks * 4.0f);
+    CHECK(match.team_scores[int(Team::Phoenix)] == 1);
+}
