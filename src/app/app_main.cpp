@@ -299,6 +299,7 @@ struct Options {
     std::wstring disc_ini;  // [game] disc do nightfire.ini
     bool setup = false;           // --setup, --launcher
     bool show_launcher = true;    // [ui] launcher: a tela de entrada a cada partida ("Show at startup")
+    bool weapon_set_preview = true;  // [ui] weapon_set_preview
     bool skip_intro_videos = false;  // [ui] skip_intro_videos
     bool command_line = false;    // a linha de comando diz o que rodar (ui/modern_setup.h, launcher_command_line)
     std::wstring setup_pick;      // --setup-pick
@@ -719,6 +720,7 @@ void apply_settings(Options& o, const nf::Settings& s) {
     // O disco escolhido na tela de entrada (platform/disc_source.h; UTF-8 no arquivo) e se ela aparece a cada partida.
     o.disc_ini = from_utf8(s.get("game", "disc", ""));
     o.show_launcher = nf::ui::launcher_enabled(s);
+    o.weapon_set_preview = s.get_bool("ui", "weapon_set_preview", o.weapon_set_preview);
     o.skip_intro_videos = s.get_bool("ui", "skip_intro_videos", o.skip_intro_videos);
     o.sensitivity = s.get_float("controls", "mouse_sensitivity", o.sensitivity);
     nf::load_controls(s, &nf::controls());  // [bindings] e o resto de [controls]
@@ -2113,11 +2115,11 @@ int nf_app_main(int argc, wchar_t** argv) {
                 if (files.has(file)) arena_entries.push_back(entry);
             }
         }
-        modern.set_arena_entries(std::move(arena_entries));
         g_modern_app = &modern;
         // Os ícones da roda de armas: as imagens do dossiê do pacote do menu, lidas do FILES.BIN uma vez (as tabelas
         // ds_weapons/ds_gadgets já vieram do ELF).
         if (modern.available()) modern.load_wheel_icons(files);
+        modern.set_arena_entries(std::move(arena_entries), opt.weapon_set_preview ? &files : nullptr);
 
         // Só do PC: as opções de vídeo (platform/video_settings.h) em vigor e o controlador com que a página
         // de opções do menu (engine/menu_pc_options.h) as aplica e grava no nightfire.ini.

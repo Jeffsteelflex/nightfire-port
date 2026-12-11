@@ -351,3 +351,49 @@ TEST(arena_setup_launches_industrial_espionage_on_supported_maps) {
     for (int i = 0; i < 7; ++i) ravine.press(Down);
     CHECK(ravine.press(Return).level == 0 && ravine.setup.page() == Page::Scenario);
 }
+
+TEST(arena_weapon_set_preview_confirms_or_discards_the_browsed_preset) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    using Page = ArenaSetup::Page;
+    SetupInput ui;
+    std::vector<ArenaSetup::WeaponSet> details(3);
+    details[0][0] = {L"Wolfram P2K", 0x30000f2};
+    details[1][0] = {L"Wolfram PP7", 0x30000f3};
+    ui.setup.open({{0x07000024, L"Skyrail", {}, 0, 0, 0, ArenaSetup::PickupCounts{5, 8, 4, 4, 2}}},
+                  {{kArenaScenario, L"Arena", {}}}, {}, {{0, L"Normal", {}}, {1, L"Pistols", {}}, {kRandomPickupSet, L"Random", {}}},
+                  {}, {.level = 0x07000024}, std::move(details));
+    for (int row = 0; row < 3; ++row) ui.press(Down);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::WeaponSets);
+
+    const auto tokens = default_tokens();
+    const Frame frame{tokens, ui.canvas, estimate_width};
+    DrawList fixed_set;
+    ui.setup.draw(fixed_set, frame);
+    CHECK(fixed_set.find_text(L"Starting") && fixed_set.find_text(L"Wolfram P2K") && fixed_set.find_text(L"8"));
+    ImageList images;
+    ui.setup.images(images, frame);
+    CHECK(images.size() == 1);
+    if (!images.empty()) CHECK(images.front().hash == 0x30000f2 && images.front().port);
+
+    ui.press(Left);
+    DrawList random_set;
+    ui.setup.draw(random_set, frame);
+    CHECK(random_set.find_text(L"Five weapons are drawn when the round starts."));
+    CHECK(!random_set.find_text(L"Wolfram P2K"));
+    ui.press(Escape);
+    CHECK(ui.setup.page() == Page::PlayerMods);
+    CHECK(ui.setup.describe().ends_with("weapon_set 0 spawn_mode 2"));
+
+    ui.press(Return);
+    ui.press(Right);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::PlayerMods);
+    CHECK(ui.setup.describe().ends_with("weapon_set 1 spawn_mode 2"));
+    ui.press(Escape);
+    for (int row = 0; row < 3; ++row) ui.press(Up);
+    CHECK(ui.press(Return).rules.weapon_set == 1);
+}

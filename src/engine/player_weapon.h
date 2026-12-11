@@ -43,7 +43,9 @@ struct weapon_definition_tag {
     float spread;                // 0x24 dispersão: desvio de até spread x 0,0014 na direção
     int16_t burst[3];            // 0x28 tiros por rajada em cada modo de disparo
     uint8_t modes;               // 0x2e quantos modos de disparo
-    uint8_t unknown_2f[0x11];
+    uint8_t unknown_2f[9];
+    uint32_t name_label;         // 0x38 display name in the HUD
+    uint8_t unknown_3c[4];
     uint32_t fire_delay;         // 0x40 ticks entre disparos (no mínimo 1)
     uint16_t fire_frame;         // 0x44 quadro da animação de tiro em que a bala sai (0: na hora)
     uint8_t unknown_46[2];
@@ -86,7 +88,8 @@ struct weapon_definition_tag {
     uint8_t casing_delay;        // 0x78 ticks até a cápsula sair (Bullet_init_casing)
     uint8_t unknown_79[3];
     uint32_t datum_entity;       // 0x7c modelo preso ao osso 0 da arma (flag 0x800)
-    uint8_t unknown_80[8];
+    uint32_t pickup_model;       // 0x80 world model of the pickup
+    uint8_t unknown_84[4];
     float zoom_max;              // 0x88
     float swing;                 // 0x8c balanço da câmera (Camera_ApplySwing)
     uint8_t ammo_type;           // 0x90 índice em ammo_data (0: não gasta)

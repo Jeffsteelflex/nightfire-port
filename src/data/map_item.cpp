@@ -786,8 +786,15 @@ std::vector<Placement> read_placements(ByteView item, const std::vector<Block>& 
                 pl.scale[k] = f32(p, pos + 52 + 4 * k);
             }
             const uint32_t params = u32(p, pos + 72);
+            const size_t params_start = pos + 76;
+            if (params > (p.size() - params_start) / 8) throw FormatError("truncated placement parameters");
+            for (uint32_t i = 0; i < params; ++i) {
+                const size_t offset = params_start + size_t(i) * 8;
+                const uint32_t key = u32(p, offset);
+                if (key < pl.params.size()) pl.params[key] = u32(p, offset + 4);
+            }
             out.push_back(pl);
-            pos += 76 + size_t(params) * 8;
+            pos = params_start + size_t(params) * 8;
         }
     }
     return out;

@@ -15,6 +15,7 @@
 // imagens do dossiê (psi_2d_texture_slot dá o índice de Tex e o tamanho de cada textura), e o resto. QUIT GAME pede para o main sair (take_quit).
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -70,7 +71,7 @@ public:
         movie_ = shown;
         movie_loop_ = looping;
     }
-    void set_arena_entries(std::vector<ArenaMenuEntry> entries);
+    void set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files = nullptr);
     solo_arena::Launch take_arena();
     bool arena_results_active() const { return arena_results_.active(); }
     ui::ArenaResults::Action take_arena_result_action();
@@ -105,6 +106,8 @@ private:
     ui::ArenaResults::Action arena_result_action_ = ui::ArenaResults::Action::None;
     solo_arena::Launch arena_setup_resume_;
     std::vector<ArenaMenuEntry> arena_entries_;
+    std::map<uint32_t, ui::ArenaSetup::PickupCounts> arena_pickup_counts_;
+    bool weapon_set_preview_ = false;
     solo_arena::Launch chosen_arena_;
     ui::WarningScreen warning_;
     ui::Cat last_ = ui::Cat::Video;

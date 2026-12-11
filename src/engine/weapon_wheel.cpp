@@ -156,7 +156,7 @@ int weapon_wheel_slots(obj_tag* player, bool gadgets, WheelSlot* out, int max) {
         w.uses_ammo = d->ammo_type != 0;
         w.clip = Player_AmmoInGun(b, pick);
         w.stored = b->ammo[d->ammo_type];
-        w.name_label = rd32(d, 0x38);
+        w.name_label = d->name_label;
         const uint8_t mode = b->weapons[pick].mode;
         w.mode_label = d->modes > 1 && mode < 3 ? rd32(d, 0x30 + uint32_t(mode) * 4) : 0;
         if (w.mode_label == 0xffffffffu) w.mode_label = 0;

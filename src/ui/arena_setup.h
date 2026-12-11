@@ -1,9 +1,11 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "engine/pickup.h"
 #include "engine/solo_arena.h"
 #include "ui/modern_input.h"
 
@@ -11,6 +13,8 @@ namespace nf::ui {
 
 class ArenaSetup {
 public:
+    using PickupCounts = std::array<int, kPickupSlotsPerSet>;
+
     struct Entry {
         uint32_t id;
         std::wstring title;
@@ -18,15 +22,23 @@ public:
         uint32_t image = 0;
         uint32_t skin = 0;
         uint32_t name_label = 0;
+        std::optional<PickupCounts> pickup_counts{};
     };
 
+    struct Weapon {
+        std::wstring name;
+        uint32_t image = 0;
+    };
+    using WeaponSet = std::array<Weapon, kPickupSlotsPerSet>;
+
     enum class Page { Players, Map, Scenario, Team, Character, Handicap, Options, Bots, BotCharacter, BotSettings,
-                      Rules, PlayerMods, Environment };
+                      Rules, PlayerMods, Environment, WeaponSets };
 
     using RespawnChoices = std::array<Entry, solo_arena::kSpawnModeCount>;
 
     void open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
-              std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume = {});
+              std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume = {},
+              std::vector<WeaponSet> weapon_details = {});
     void close() { open_ = false; }
     bool active() const { return open_; }
     Page page() const { return page_; }
@@ -37,7 +49,7 @@ public:
 
 private:
     enum class Action { Locked, Next, Map, Scenario, PlayerTeam, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
-                        Environment, Start, PlayerHealth, BotEnabled, BotHealth, BotTeam, BotMoveSpeed, BotPersonality, BotAggression, BotAccuracy,
+                        Environment, Start, BrowseWeaponSets, PlayerHealth, BotEnabled, BotHealth, BotTeam, BotMoveSpeed, BotPersonality, BotAggression, BotAccuracy,
                         BotReaction, BotRecovery, ScoreLimit, Duration, Lives, FriendlyFire, Professional,
                         LocationDamage, WeaponSet, Respawn, FixedGuns, ExplosiveScenery, Grapple, MiniVehicles };
     struct Row {
@@ -57,6 +69,7 @@ private:
     Rect row_rect(const Tokens& tokens, int index) const;
     Rect back_rect(const Tokens& tokens) const;
     Rect image_rect(const Tokens& tokens) const;
+    void draw_weapon_sets(DrawList& list, const Frame& frame) const;
     void align_scroll();
     void go(Page page, int focus = 0);
     void back();
@@ -68,12 +81,14 @@ private:
 
     std::vector<Entry> maps_, scenarios_, characters_, weapon_sets_;
     RespawnChoices respawn_choices_{};
+    std::vector<WeaponSet> weapon_details_;
     std::vector<Location> history_;
     NavState nav_;
     Page page_ = Page::Players;
     int focus_ = 0;
     int first_ = 0;
     int bot_slot_ = 0;
+    int preview_weapon_set_ = 0;
     bool open_ = false;
     solo_arena::Launch setup_{};
 };

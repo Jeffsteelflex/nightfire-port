@@ -10,10 +10,12 @@
 #include <utility>
 
 #include "data/files_bin.h"
+#include "data/level_pak.h"
 #include "data/pack_images.h"
 #include "engine/menu_frontend.h"
 #include "engine/menu_modern.h"
 #include "engine/pickup.h"
+#include "engine/player_weapon.h"
 #include "engine/txt.h"
 #include "engine/weapon_wheel.h"
 #include "platform/keys.h"
@@ -41,6 +43,8 @@ std::string read_text(const std::wstring& path, bool* ok) {
 
 // A câmera dos menus do jogo (Menu_CreateSprite).
 constexpr uint32_t kMenuCamera = 7;
+
+uint32_t pickup_thumbnail_key(int klass) { return 0x80000000u | uint32_t(klass); }
 
 }  // namespace
 
@@ -103,9 +107,55 @@ bool ModernUiApp::open_pause(ui::PauseScreen::Tab tab) {
     return true;
 }
 
-void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries) {
+void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries, const FilesBin* weapon_preview_files) {
     arena_entries_ = std::move(entries);
     Menu_PortSetArenaPicker(available_ && !arena_entries_.empty());
+    arena_pickup_counts_.clear();
+    weapon_set_preview_ = available_ && weapon_preview_files != nullptr;
+    if (!weapon_set_preview_) return;
+
+    std::map<int, uint32_t> missing_images;
+    for (int set = 0; set < kRandomPickupSet; ++set) {
+        for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+            const int item = Pickup_WeaponForSet(set, slot);
+            if (item == 0) continue;
+            const int klass = weapon_def(item)->klass;
+            if (klass <= 0 || klass >= kWeaponCount || renderer_->ui_image(weapon_wheel_icon(klass)) != nullptr) continue;
+            if (const uint32_t model = weapon_def(klass)->pickup_model; model != 0) missing_images.emplace(klass, model);
+        }
+    }
+
+    for (const ArenaMenuEntry& arena : arena_entries_) {
+        char filename[13];
+        std::snprintf(filename, sizeof(filename), "%08x.bin", arena.level);
+        try {
+            const Bytes pack = weapon_preview_files->load(filename);
+            const auto items = parse_pak(pack);
+            const auto main = std::find_if(items.begin(), items.end(), [](const PakItem& item) {
+                return item.type == ItemType::MapMain;
+            });
+            if (main == items.end()) continue;
+            const ByteView map = main->view(pack);
+            ui::ArenaSetup::PickupCounts counts{};
+            for (const Placement& placement : read_placements(map, read_blocks(map))) {
+                if ((placement.flags & 0xa0ff) != 0xf0 || uint16_t(placement.params[1]) == 0xffff) continue;
+                const unsigned slot = uint16_t(placement.params[0]) - kPickupSetFirst;
+                if (slot < counts.size()) ++counts[slot];
+            }
+            arena_pickup_counts_.emplace(arena.level, counts);
+            for (auto icon = missing_images.begin(); icon != missing_images.end();) {
+                const Texture texture = decode_pickup_thumbnail(pack, icon->second);
+                if (texture.rgba.empty()) {
+                    ++icon;
+                    continue;
+                }
+                renderer_->set_ui_image(pickup_thumbnail_key(icon->first), texture.rgba.data(), texture.width, texture.height);
+                icon = missing_images.erase(icon);
+            }
+        } catch (const std::runtime_error&) {
+            // Leave the pickup counts unavailable if the disc cannot be read.
+        }
+    }
 }
 
 solo_arena::Launch ModernUiApp::take_arena() { return std::exchange(chosen_arena_, {}); }
@@ -170,7 +220,13 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled, bool ar
             return ui::ArenaSetup::Entry{id, std::move(title), from_label(description), image};
         };
         std::vector<ui::ArenaSetup::Entry> maps, scenarios, characters;
-        for (const auto& row : arena_entries_) maps.push_back(entry(row.level, row.name_label, row.description_label, row.image));
+        for (const auto& row : arena_entries_) {
+            auto arena = entry(row.level, row.name_label, row.description_label, row.image);
+            if (const auto counts = arena_pickup_counts_.find(row.level); counts != arena_pickup_counts_.end()) {
+                arena.pickup_counts = counts->second;
+            }
+            maps.push_back(std::move(arena));
+        }
         for (const auto& row : arena_scenarios()) scenarios.push_back(entry(row.value, row.name_label, row.description_label, row.image));
         for (const auto& row : arena_characters()) {
             auto character = entry(row.value, row.name_label, row.description_label, row.image);
@@ -185,12 +241,29 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled, bool ar
                                                                 0, 0, 0, 0, 0x1000327};
         std::vector<ui::ArenaSetup::Entry> weapon_sets;
         for (uint32_t i = 0; i < names.size(); ++i) weapon_sets.push_back(entry(i, names[i], descriptions[i], 0));
+        std::vector<ui::ArenaSetup::WeaponSet> weapon_details;
+        if (weapon_set_preview_) {
+            weapon_details.resize(kPickupSets);
+            for (int set = 0; set < kRandomPickupSet; ++set) {
+                for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+                    const int item = Pickup_WeaponForSet(set, slot);
+                    if (item == 0) continue;
+                    const int klass = weapon_def(item)->klass;
+                    if (klass <= 0 || klass >= kWeaponCount) continue;
+                    const uint32_t label = weapon_def(klass)->name_label;
+                    uint32_t image = weapon_wheel_icon(klass);
+                    if (renderer_->ui_image(image) == nullptr) image = pickup_thumbnail_key(klass);
+                    if (renderer_->ui_image(image) == nullptr) image = 0;
+                    weapon_details[set][slot] = {from_label(label), image};
+                }
+            }
+        }
         // P_MPENVIROMODS_Handler: Near, Far, Random.
         ui::ArenaSetup::RespawnChoices respawn_choices{
             entry(0, 0x1b0, 0x100002f, 0), entry(1, 0x1b1, 0x1000030, 0), entry(2, 0x1b2, 0x1000031, 0),
         };
         arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets),
-                    std::move(respawn_choices), std::exchange(arena_setup_resume_, {}));
+                    std::move(respawn_choices), std::exchange(arena_setup_resume_, {}), std::move(weapon_details));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {

@@ -25,6 +25,22 @@ constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
 constexpr float kValueWidth = 204.0f;
 constexpr float kArrowWidth = 54.0f;
+constexpr float kWeaponRowsTop = 347.0f;
+constexpr float kWeaponRowHeight = 98.0f;
+constexpr std::array<PcText, kPickupSlotsPerSet> kWeaponSlotLabels{
+    PcText::ArenaStartingSlot, PcText::ArenaCommonSlot, PcText::ArenaStandardSlot,
+    PcText::ArenaSpecialistSlot, PcText::ArenaSignatureSlot};
+
+Rect weapon_set_arrow(const Tokens& tokens, int direction) {
+    const float center = (tokens.space.left_x + tokens.space.desc_x1) * 0.5f;
+    const float x = center + float(direction) * 350.0f;
+    return {x - 36.0f, 173.0f, x + 36.0f, 245.0f};
+}
+
+Rect confirm_weapon_set(const Tokens& tokens) {
+    const float right = tokens.space.desc_x1;
+    return {right - 320.0f, 939.0f, right, 1007.0f};
+}
 constexpr std::array kSpeedLabels{PcText::ArenaVerySlow, PcText::ArenaSlow, PcText::ArenaNormal,
                                   PcText::ArenaFast, PcText::ArenaVeryFast};
 constexpr std::array kAggressionLabels{PcText::ArenaPassive, PcText::ArenaCautious, PcText::ArenaNormal,
@@ -66,6 +82,7 @@ PcText title(ArenaSetup::Page page) {
         case Page::BotSettings: return PcText::ArenaBotSettings;
         case Page::Rules: return PcText::ArenaRules;
         case Page::PlayerMods: return PcText::ArenaPlayerMods;
+        case Page::WeaponSets: return PcText::ArenaWeaponSet;
         case Page::Environment: return PcText::ArenaEnvironment;
     }
     return PcText::ArenaMultiplayer;
@@ -74,11 +91,14 @@ PcText title(ArenaSetup::Page page) {
 }  // namespace
 
 void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
-                      std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume) {
+                      std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume,
+                      std::vector<WeaponSet> weapon_details) {
     maps_ = std::move(maps);
     scenarios_ = std::move(scenarios);
     characters_ = std::move(characters);
     weapon_sets_ = std::move(weapon_sets);
+    weapon_details_ = std::move(weapon_details);
+    preview_weapon_set_ = 0;
     respawn_choices_ = std::move(respawn_choices);
     history_.clear();
     setup_ = {};
@@ -96,6 +116,7 @@ void ArenaSetup::open(std::vector<Entry> maps, std::vector<Entry> scenarios, std
     });
     if (map == maps_.end() || scenario == scenarios_.end()) return;
     setup_ = resume;
+    setup_.rules.weapon_set = std::clamp(resume.rules.weapon_set, 0, std::max(0, int(weapon_sets_.size()) - 1));
     go(Page::Map, int(map - maps_.begin()));
     go(Page::Scenario, int(scenario - scenarios_.begin()));
     if (resume.rules.team_game()) go(Page::Team, resume.rules.player_team == Team::MI6 ? 0 : 1);
@@ -213,7 +234,9 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
             if (!weapon_sets_.empty()) {
                 const Entry& set = weapon_sets_[rules.weapon_set];
-                weapon_set = {text(PcText::ArenaWeaponSet), WeaponSet, set.title, set.description};
+                const bool browse = weapon_sets_.size() == weapon_details_.size();
+                weapon_set = {text(PcText::ArenaWeaponSet), browse ? BrowseWeaponSets : Action::WeaponSet,
+                              set.title, browse ? text(PcText::ArenaWeaponPreviewHelp) : set.description};
             }
             const PcText friendly_fire_help = rules.capture_the_flag() ? PcText::ArenaCaptureFriendlyFireHelp
                                                                        : PcText::ArenaFriendlyFireHelp;
@@ -223,6 +246,8 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
                     {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
         }
+        case Page::WeaponSets:
+            return {};
         case Page::Environment: {
             const Entry& choice = respawn_choices_[int(rules.spawn_mode)];
             return {{text(PcText::ArenaRespawn), Respawn, choice.title, choice.description},
@@ -314,6 +339,10 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         }
         case Rules: go(Page::Rules); break;
         case PlayerMods: go(Page::PlayerMods); break;
+        case BrowseWeaponSets:
+            preview_weapon_set_ = setup_.rules.weapon_set;
+            go(Page::WeaponSets);
+            break;
         case Environment: go(Page::Environment); break;
         case Start: close(); return setup_;
         default: adjust(row.action, 1); break;
@@ -391,6 +420,20 @@ solo_arena::Launch ArenaSetup::frame(float dt, const UiInput& in, const Canvas& 
         back();
         return {};
     }
+    if (page_ == Page::WeaponSets) {
+        const int count = int(weapon_sets_.size());
+        if (nav_.fire(Nav::Left) || (click && weapon_set_arrow(tokens, -1).contains(nav_.mx, nav_.my))) {
+            preview_weapon_set_ = (preview_weapon_set_ + count - 1) % count;
+        }
+        if (nav_.fire(Nav::Right) || (click && weapon_set_arrow(tokens, 1).contains(nav_.mx, nav_.my))) {
+            preview_weapon_set_ = (preview_weapon_set_ + 1) % count;
+        }
+        if (nav_.fire(Nav::Select) || (click && confirm_weapon_set(tokens).contains(nav_.mx, nav_.my))) {
+            setup_.rules.weapon_set = preview_weapon_set_;
+            back();
+        }
+        return {};
+    }
     const auto list = rows();
     if (list.empty()) return {};
     if (nav_.fire(Nav::Up) || nav_.wheel > 0.0f) focus_ = std::max(0, focus_ - 1);
@@ -428,6 +471,21 @@ const ArenaSetup::Entry* ArenaSetup::selected_map() const {
 }
 
 void ArenaSetup::images(ImageList& images, const Frame& frame) const {
+    if (page_ == Page::WeaponSets) {
+        const auto& weapons = weapon_details_[preview_weapon_set_];
+        const float x = frame.tk.space.left_x + 272.0f;
+        for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+            if (weapons[slot].image == 0) continue;
+            const float y = kWeaponRowsTop + float(slot) * kWeaponRowHeight + kWeaponRowHeight * 0.5f;
+            ImageCmd image{};
+            image.hash = weapons[slot].image;
+            image.port = true;
+            image.r = {x, y - 46.0f, x + 92.0f, y + 46.0f};
+            image.uv = {0.1f, 0.1f, 0.9f, 0.9f};
+            images.push_back(image);
+        }
+        return;
+    }
     const auto list = rows();
     if (focus_ >= int(list.size()) || list[focus_].image == 0) return;
     ImageCmd image{};
@@ -438,7 +496,74 @@ void ArenaSetup::images(ImageList& images, const Frame& frame) const {
     images.push_back(image);
 }
 
+void ArenaSetup::draw_weapon_sets(DrawList& dl, const Frame& f) const {
+    const auto& tk = f.tk;
+    const float left = tk.space.left_x;
+    const float right = tk.space.desc_x1;
+    const float name_x = left + 390.0f;
+    const float count_x = right - 260.0f;
+    const auto& preset = weapon_sets_[preview_weapon_set_];
+    const auto& weapons = weapon_details_[preview_weapon_set_];
+    const Entry* map = selected_map();
+    const auto hovered = [&](const Rect& button) { return nav_.inside && button.contains(nav_.mx, nav_.my); };
+    dl.text({left, 83.0f, right, 128.0f}, text(PcText::ArenaWeaponSet), tk.type.header, tk.color.accent);
+    if (map != nullptr) {
+        dl.text({left, 83.0f, right, 128.0f}, map->title, tk.type.header, tk.color.text_2, Align::Right);
+    }
+    const Rect previous = weapon_set_arrow(tk, -1);
+    const Rect next = weapon_set_arrow(tk, 1);
+    const Rect set_title{previous.x1 + 10.0f, previous.y0, next.x0 - 10.0f, next.y1};
+    dl.text(set_title, preset.title, fit_style(f, preset.title, tk.type.page_title, set_title.w(), 28.0f),
+            tk.color.text, Align::Centre);
+    for (int direction : {-1, 1}) {
+        const Rect button = weapon_set_arrow(tk, direction);
+        dl.stroke(button, hovered(button) ? tk.color.accent : tk.color.hairline_2, 1.0f, 4.0f);
+        dl.text(button, direction < 0 ? L"‹" : L"›", tk.type.title,
+                hovered(button) ? tk.color.accent_hi : tk.color.accent, Align::Centre);
+    }
+    if (preset.id == kRandomPickupSet) {
+        dl.text({left, 251.0f, right, 294.0f}, text(PcText::ArenaRandomSetHelp), tk.type.body, tk.color.text_2, Align::Centre);
+    }
+    const auto column = [&](float x0, float x1, PcText label, Align align) {
+        dl.text({x0, 300.0f, x1, kWeaponRowsTop}, text(label), tk.type.section, tk.color.text_2, align);
+    };
+    column(left + 20.0f, name_x, PcText::ArenaSlotColumn, Align::Left);
+    column(name_x, count_x, PcText::ArenaWeaponColumn, Align::Left);
+    column(count_x, right - 20.0f, PcText::ArenaPickupColumn, Align::Right);
+    draw_hairline(dl, f, left, right, kWeaponRowsTop, 1.0f);
+
+    TextStyle row_text = tk.type.label;
+    row_text.size = 31.0f;
+    for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+        const float y = kWeaponRowsTop + float(slot) * kWeaponRowHeight;
+        const float bottom = y + kWeaponRowHeight;
+        if (slot == 0) dl.fill({left, y + 2.0f, left + 3.0f, bottom - 2.0f}, tk.color.accent);
+        dl.text({left + 20.0f, y, name_x - 140.0f, bottom}, text(kWeaponSlotLabels[slot]),
+                row_text, slot == 0 ? tk.color.accent_hi : tk.color.text_2);
+        const std::wstring name = weapons[slot].name.empty() ? L"—" : weapons[slot].name;
+        dl.text({name_x, y, count_x - 24.0f, bottom}, name,
+                fit_style(f, name, row_text, count_x - name_x - 24.0f, 20.0f), tk.color.text);
+        const auto count = map != nullptr && map->pickup_counts
+                           ? std::to_wstring((*map->pickup_counts)[slot]) : L"—";
+        dl.text({count_x, y, right - 20.0f, bottom}, count, row_text, tk.color.text, Align::Right);
+        draw_hairline(dl, f, left, right, bottom, 0.8f);
+    }
+
+    const Rect back = back_rect(tk);
+    dl.text(back, (nav_.device == 1 ? L"B   " : L"Esc   ") + text(PcText::ArenaBack), tk.type.prompt,
+            hovered(back) ? tk.color.accent_hi : tk.color.text_2);
+    const Rect confirm = confirm_weapon_set(tk);
+    dl.fill(confirm, tk.color.accent.with_alpha(hovered(confirm) ? 0.28f : 0.15f), 4.0f);
+    dl.stroke(confirm, tk.color.accent, 1.0f, 4.0f);
+    dl.text(confirm, (nav_.device == 1 ? L"A   " : L"Enter   ") + text(PcText::ArenaUseWeaponSet),
+            tk.type.label, tk.color.accent_hi, Align::Centre);
+}
+
 void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
+    if (page_ == Page::WeaponSets) {
+        draw_weapon_sets(dl, f);
+        return;
+    }
     const auto& tk = f.tk;
     const auto& sp = tk.space;
     const float x = sp.left_x;
@@ -506,12 +631,13 @@ void ArenaSetup::draw(DrawList& dl, const Frame& f) const {
 
 std::string ArenaSetup::describe() const {
     static const char* const pages[] = {"players", "map", "scenario", "team", "character", "handicap", "options", "bots",
-                                      "bot_character", "bot_settings", "rules", "player_mods", "environment"};
+                                      "bot_character", "bot_settings", "rules", "player_mods", "environment", "weapon_sets"};
+    const std::string preview = page_ == Page::WeaponSets ? " preview " + std::to_string(preview_weapon_set_) : "";
     return std::string("arena_setup ") + pages[int(page_)] + " focus " + std::to_string(focus_) +
            " score_limit " + std::to_string(setup_.rules.score_limit) + " bots " + std::to_string(setup_.rules.bot_count()) +
            " player_health " + std::to_string(setup_.rules.player_health) + " bot_health " +
            std::to_string(setup_.rules.bots[bot_slot_].health) + " weapon_set " + std::to_string(setup_.rules.weapon_set) +
-           " spawn_mode " + std::to_string(int(setup_.rules.spawn_mode));
+           " spawn_mode " + std::to_string(int(setup_.rules.spawn_mode)) + preview;
 }
 
 }  // namespace nf::ui

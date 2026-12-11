@@ -546,7 +546,7 @@ obj_tag* Pickup_CreateFromSet(_VECTOR* pos, _VECTOR* rot, uint16_t kind) {
     const int16_t klass = weapon_def(gun)->klass;
     if (klass <= 0 || uint32_t(klass) >= kWeaponDataCount) return nullptr;
     const weapon_definition_tag* d = weapon_def(klass);
-    obj_tag* obj = Pickup_Create(pos, rot, nullptr, hashtable_hashcode_to_celglist(weapon_u32(klass, 0x80)), 0,
+    obj_tag* obj = Pickup_Create(pos, rot, nullptr, hashtable_hashcode_to_celglist(d->pickup_model), 0,
                                  uint16_t(d->id), uint32_t(int32_t(d->clip) << 1), 0, 0xf5, 1, 3, 0, 0);
     if (gun == 0x1a) {
         _VECTOR at = *pos;
