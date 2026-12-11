@@ -21,6 +21,7 @@ constexpr int kUplinkDishCount = 3;
 constexpr int kUplinkScoreLimit = 10;
 constexpr float kUplinkPointTicks = 5.0f * 60.0f;
 constexpr uint32_t kTopAgentScenario = 0x10;
+constexpr uint32_t kIndustrialEspionageScenario = 0x20000100;
 constexpr int kTopAgentLives = 10;
 constexpr uint32_t kKingOfTheHillScenario = 0x40000800;
 constexpr uint32_t kTeamKingOfTheHillScenario = 0x60001000;
@@ -85,9 +86,11 @@ struct Rules {
     bool top_agent() const { return scenario == kTopAgentScenario; }
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool uplink_game() const { return scenario == kUplinkScenario; }
+    bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
-        return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario || capture_the_flag() || uplink_game();
+        return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario ||
+               capture_the_flag() || uplink_game() || espionage_game();
     }
     Team team_of(int slot) const;
 };
@@ -134,6 +137,7 @@ struct Round {
 
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool uplink_game() const { return scenario == kUplinkScenario; }
+    bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
     bool top_agent() const { return scenario == kTopAgentScenario; }

@@ -17,6 +17,7 @@
 #include "engine/drone.h"
 #include "engine/emitter.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_espionage.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/gunimp.h"
@@ -52,17 +53,6 @@ bool multiplayer() {
     uint32_t mp;
     std::memcpy(&mp, MPSettings + 0x180, 4);
     return mp != 0;
-}
-
-// MP_RegisterMPObject (0x00185990) filtra os marcadores pelo cenário.
-// Os pontos candidatos são guardados para o sorteio em MP_Start.
-bool show_objective_placeholder(uint32_t marker, uint32_t scenario) {
-    switch (marker) {
-        case 4:  // terminal de espionagem
-            return scenario == 0x20000100;
-        default:
-            return false;
-    }
 }
 
 }  // namespace
@@ -197,8 +187,8 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
                     if (level->params[0] == nf::solo_arena::uplink::kDishMarker) {
                         nf::solo_arena::uplink::register_dish(&pos, &rot, glist);
                     }
-                } else if (show_objective_placeholder(level->params[0], rules.scenario)) {
-                    pending("MP_RegisterMPObject");
+                } else if (rules.espionage_game()) {
+                    nf::solo_arena::espionage::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
                 }
             }
             break;

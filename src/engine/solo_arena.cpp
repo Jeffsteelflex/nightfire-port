@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "engine/anim.h"
+#include "engine/arena_espionage.h"
 #include "engine/arena_flags.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
@@ -75,7 +76,7 @@ int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[s
 
 int Round::standing_score(int slot) const {
     if (top_agent()) return lives_left(slot);
-    if (capture_the_flag()) return captures[slot];
+    if (capture_the_flag() || espionage_game()) return captures[slot];
     if (hill_game()) return hill_points[slot];
     if (uplink_game()) return int(uplink_ticks[slot] / kUplinkPointTicks);
     return score[slot];
@@ -139,7 +140,7 @@ bool Round::eliminate(int victim, int killer) {
         if (enemy) ++score[killer];
         const int points = enemy ? 1 : -1;
         if (hill_game()) hill_points[killer] += points;
-        if (team_game() && !capture_the_flag() && !uplink_game()) team_scores[int(teams[killer])] += points;
+        if (team_game() && !capture_the_flag() && !uplink_game() && !espionage_game()) team_scores[int(teams[killer])] += points;
     }
     check_score();
     if (!finished() && !eliminated(victim)) respawn[victim] = kRespawnTicks;
@@ -147,7 +148,7 @@ bool Round::eliminate(int victim, int killer) {
 }
 
 bool Round::capture(int carrier) {
-    if (!capture_the_flag() || finished() || !participates(carrier) || teams[carrier] == Team::None) return false;
+    if ((!capture_the_flag() && !espionage_game()) || finished() || !participates(carrier) || teams[carrier] == Team::None) return false;
     ++captures[carrier];
     ++team_scores[int(teams[carrier])];
     check_score();
@@ -313,8 +314,11 @@ void record_death(int victim) {
     const bool eliminated = match.eliminate(victim, killers[victim]);
     if (eliminated) bots::record_death(victim, killers[victim]);
     killers[victim] = kNoAgent;
-    if (eliminated) ctf::drop_carried_flag(victim, victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot]);
-    if (!eliminated || victim == kHuman) return;
+    if (!eliminated) return;
+    obj_tag* agent = victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot];
+    if (match.espionage_game()) espionage::drop_disc(victim, agent);
+    else if (match.capture_the_flag()) ctf::drop_carried_flag(victim, agent);
+    if (victim == kHuman) return;
     char* message = Txt_GetStringFromHeap(0);
     if (message == nullptr) return;
     std::snprintf(message, kStringHeapSize, PcText_Get(PcText::ArenaAgentDied), agent_name(victim));
@@ -422,6 +426,7 @@ void MP_Init() {
     match.begin(match_rules);
     spawn_count = 0;
     ctf::reset();
+    espionage::reset();
     bots::reset();
     hill::reset();
     uplink::reset();
@@ -467,6 +472,7 @@ void MP_Start() {
     for (int i = 0; i < kMaxBots; ++i) {
         if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
     }
+    espionage::start();
 }
 
 void MP_Update() {
@@ -483,6 +489,7 @@ void MP_Update() {
         }
     }
     ctf::update(match, FRAME_RATE_MUL);
+    espionage::update(match, FRAME_RATE_MUL);
     hill::update(match, FRAME_RATE_MUL);
     uplink::update(match, FRAME_RATE_MUL);
     const unsigned due = match.advance(FRAME_RATE_MUL);
@@ -561,6 +568,7 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         const auto& row = bot->matrix.m[3];
         RADAROBJ& contact = contacts[count++];
         contact.pos = {row[0], row[1], row[2], row[3]};
+        contact.icon = 0;
         switch (round().teams[slot]) {
             case Team::Phoenix: contact.colour = 0xd22d35ff; break;
             case Team::MI6: contact.colour = 0x2d61d2ff; break;
@@ -572,6 +580,18 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
         for (Team team : {Team::Phoenix, Team::MI6}) {
             if (const obj_tag* flag = ctf::flag_object(team)) {
                 contacts[count++] = {flag->pos, team == Team::Phoenix ? 0xd22d35ffu : 0x2d61d2ffu, flag_icon};
+            }
+        }
+    }
+    if (rules().espionage_game()) {
+        constexpr uint16_t disc_icon = 6;
+        constexpr uint16_t terminal_icon = 7;
+        if (const obj_tag* disc = espionage::disc_object(); disc != nullptr && espionage::carrier() != agent_slot(observer)) {
+            contacts[count++] = {disc->pos, 0x7f7f7fffu, disc_icon};
+        }
+        for (Team team : {Team::Phoenix, Team::MI6}) {
+            if (const obj_tag* terminal = espionage::terminal_object(team)) {
+                contacts[count++] = {terminal->pos, uplink::colour(team), terminal_icon};
             }
         }
     }

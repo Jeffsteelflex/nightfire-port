@@ -19,7 +19,8 @@ struct SetupInput {
                     {nf::solo_arena::kKingOfTheHillScenario, L"King of the Hill", {}},
                     {nf::solo_arena::kTeamKingOfTheHillScenario, L"Team King of the Hill", {}},
                     {nf::solo_arena::kTopAgentScenario, L"Top Agent", {}},
-                    {nf::solo_arena::kUplinkScenario, L"Uplink", {}}},
+                    {nf::solo_arena::kUplinkScenario, L"Uplink", {}},
+                    {nf::solo_arena::kIndustrialEspionageScenario, L"Industrial Espionage", {}}},
                    {{0, L"Bond", {}, 0, nf::solo_arena::kBondSkin}, {1, L"Drake", {}, 0, 0x50000a5, 0x21b}},
                    {{0, L"Normal", {}}, {1, L"Pistols", {}}, {2, L"Random", {}}},
                    {{{0, L"Near", {}}, {1, L"Far", {}}, {2, L"Random", {}}}});
@@ -321,4 +322,32 @@ TEST(arena_setup_launches_uplink_with_team_options_and_a_dish_score_limit) {
     CHECK(launch.level == 0x07000024 && launch.rules.uplink_game());
     CHECK(launch.rules.score_limit == kUplinkScoreLimit && launch.rules.player_team == Team::Phoenix);
     CHECK(launch.rules.has_opposing_bot());
+}
+
+TEST(arena_setup_launches_industrial_espionage_on_supported_maps) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    using Page = ArenaSetup::Page;
+    SetupInput ui;
+    ui.press(Return);
+    ui.press(Return);
+    for (int i = 0; i < 7; ++i) ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == Page::Team);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.espionage_game());
+    CHECK(launch.rules.score_limit == 3 && launch.rules.player_team == Team::Phoenix);
+    CHECK(launch.rules.has_opposing_bot());
+
+    SetupInput ravine;
+    ravine.press(Return);
+    ravine.press(Down);
+    ravine.press(Return);
+    for (int i = 0; i < 7; ++i) ravine.press(Down);
+    CHECK(ravine.press(Return).level == 0 && ravine.setup.page() == Page::Scenario);
 }

@@ -14,6 +14,7 @@ using solo_arena::kCaptureTheFlagScenario;
 using solo_arena::kTeamArenaScenario;
 using solo_arena::kTopAgentScenario;
 using solo_arena::kUplinkScenario;
+using solo_arena::kIndustrialEspionageScenario;
 using solo_arena::kUplinkScoreLimit;
 using solo_arena::kHillScoreLimit;
 using solo_arena::is_hill_scenario;
@@ -114,6 +115,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             const bool needs_bots = action == Scenario &&
                                     (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
                                      entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
+                                     entry.id == kIndustrialEspionageScenario ||
                                      is_hill_scenario(entry.id));
             const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
@@ -203,6 +205,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             }
             const PcText help = rules.hill_game() ? PcText::ArenaHillRule :
                                 rules.uplink_game() ? PcText::ArenaUplinkRule :
+                                rules.espionage_game() ? PcText::ArenaEspionageRule :
                                 rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
             return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
         }

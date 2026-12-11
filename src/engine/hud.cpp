@@ -17,6 +17,7 @@
 
 #include "engine/mini_vehicle.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_espionage.h"
 
 #include <cmath>
 #include <cstdio>
@@ -1593,8 +1594,8 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             hashtable_set_sprite(icon_b, 0x3000189);
         }
     };
-    if (game == 0x20000100) {
-        if (MP_HasEsponage(me) == 0) return;
+    if (game == nf::solo_arena::kIndustrialEspionageScenario) {
+        if (solo ? nf::solo_arena::espionage::carrier() != b->player : MP_HasEsponage(me) == 0) return;
         icon_a->priority = 0x1e;
         hashtable_set_sprite(icon_a, 0x300018a);
         return;

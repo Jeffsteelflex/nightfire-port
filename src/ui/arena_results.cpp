@@ -108,9 +108,11 @@ void ArenaResults::draw(DrawList& list, const Frame& frame) const {
                   Align::Right);
     }
 
-    const bool objective = round.capture_the_flag() || round.hill_game() || round.uplink_game() || round.top_agent();
-    const PcText points = round.top_agent() ? PcText::ArenaLivesLeft : round.capture_the_flag() ? PcText::ArenaCaptures :
-                                                                                                  PcText::ArenaScore;
+    const bool objective = round.capture_the_flag() || round.hill_game() || round.uplink_game() ||
+                           round.espionage_game() || round.top_agent();
+    const PcText points = round.top_agent() ? PcText::ArenaLivesLeft :
+                          round.capture_the_flag() ? PcText::ArenaCaptures :
+                          round.espionage_game() ? PcText::ArenaDeliveries : PcText::ArenaScore;
     const float kills_x = left + width * 0.56f;
     const float deaths_x = left + width * 0.70f;
     const float points_x = left + width * 0.84f;

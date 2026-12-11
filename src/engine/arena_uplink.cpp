@@ -1,13 +1,11 @@
 #include "engine/arena_uplink.h"
 
 #include <array>
-#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <utility>
 
-#include "engine/collide.h"
-#include "engine/drone.h"
+#include "engine/arena_objective.h"
 #include "engine/gameflow.h"
 #include "engine/gamestate.h"
 #include "engine/object.h"
@@ -36,27 +34,14 @@ std::array<Dish, kUplinkDishCount> dishes;
 std::array<BotGoal, kMaxBots> goals;
 int dish_count;
 
-float touch_distance(obj_tag* agent, const obj_tag* dish) {
-    _VECTOR feet{};
-    NDrone2_FeetPos(agent, &feet);
-    const float distance = Vec_SqDist2D(&feet, &dish->pos);
-    constexpr float no_touch = std::numeric_limits<float>::infinity();
-    constexpr float touch_height = 1.75f;
-    if (distance > kTouchRadius * kTouchRadius || std::fabs(feet.y - dish->pos.y) > touch_height) return no_touch;
-    _VECTOR center = dish->pos;
-    center.y += 0.4f;
-    feet.y += 0.4f;
-    return Collide_LineOfSight(&feet, &center, agent->cel, agent, dish, 9) ? distance : no_touch;
-}
-
 int touching_agent(const Round& match, const Dish& dish) {
     int closest = kNoAgent;
     float distance = std::numeric_limits<float>::infinity();
     for (int slot = 0; slot < kAgentCount; ++slot) {
         obj_tag* agent = live_agent(slot);
         if (agent == nullptr) continue;
-        const float touch = touch_distance(agent, dish.object);
-        if (!std::isfinite(touch)) continue;
+        if (!can_touch_dish(agent, dish.object)) continue;
+        const float touch = Vec_SqDist2D(&agent->pos, &dish.object->pos);
         // A team can hold a dish by staying in contact while an opponent tries to claim it.
         if (match.teams[slot] == dish.team) return kNoAgent;
         if (touch < distance) {
@@ -130,7 +115,7 @@ void update(Round& match, float ticks) {
 }
 
 bool can_touch_dish(obj_tag* agent, const obj_tag* dish) {
-    return std::isfinite(touch_distance(agent, dish));
+    return objective::touches(agent, dish, kTouchRadius, 1.75f);
 }
 
 obj_tag* bot_goal(int slot, bool defend) {

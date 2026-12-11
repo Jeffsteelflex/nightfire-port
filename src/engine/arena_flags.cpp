@@ -1,14 +1,10 @@
 #include "engine/arena_flags.h"
 
 #include <array>
-#include <cmath>
 #include <cstdio>
 
-#include "engine/anim.h"
-#include "engine/collide.h"
-#include "engine/drone.h"
+#include "engine/arena_objective.h"
 #include "engine/object.h"
-#include "engine/parsemap.h"
 #include "engine/pc_text.h"
 #include "engine/solo_arena.h"
 #include "engine/sound.h"
@@ -26,7 +22,6 @@ constexpr float kCaptureRadius = 1.4f;
 constexpr uint32_t kFlagMarker = 0;
 constexpr uint32_t kBaseMarker = 1;
 constexpr uint32_t kNoCollision = 0x20;
-constexpr uint32_t kFlagCarryBone = 0x15;
 
 enum class FlagState { AtBase, Carried, Dropped };
 
@@ -55,29 +50,12 @@ void notice(PcText label, Team team, uint32_t sound) {
     Sound_Play(sound, 100.0f, 0, 0);
 }
 
-void move_flag(obj_tag* model, const MATRIX& transform) {
-    model->matrix = transform;
-    Mat_GetTrans(&model->pos, &model->matrix);
-    model->mode |= 0x20;
-    build_LinkToRoom(model, 0, glb_world);
-}
-
 void return_flag(Flag& flag) {
     flag.state = FlagState::AtBase;
     flag.carrier = kNoAgent;
     flag.return_ticks = 0.0f;
     View_SetDrawInAllViews(flag.model);
-    move_flag(flag.model, flag.home);
-}
-
-bool touches(obj_tag* agent, const obj_tag* marker, float radius) {
-    _VECTOR feet;
-    NDrone2_FeetPos(agent, &feet);
-    if (Vec_SqDist2D(&feet, &marker->pos) > radius * radius || std::fabs(feet.y - marker->pos.y) > 1.25f) return false;
-    _VECTOR to = marker->pos;
-    to.y += 0.4f;
-    feet.y += 0.4f;
-    return Collide_LineOfSight(&feet, &to, agent->cel, agent, marker, 9);
+    objective::move(flag.model, flag.home);
 }
 
 void update_flag(Team team, Round& match, float ticks) {
@@ -89,25 +67,12 @@ void update_flag(Team team, Round& match, float ticks) {
             notice(PcText::ArenaFlagReturned, team, 0x14f);
             return;
         }
-        if (touches(carrier, flag_for(opposing_team(team)).base, kCaptureRadius) && match.capture(flag.carrier)) {
+        if (objective::touches(carrier, flag_for(opposing_team(team)).base, kCaptureRadius) && match.capture(flag.carrier)) {
             return_flag(flag);
             notice(PcText::ArenaFlagCaptured, team, 0x14f);
             return;
         }
-        MATRIX pose = carrier->matrix;
-        _VECTOR back = carrier->pos;
-        const ANIMOBJ_tag* animation = anim_of(carrier);
-        if (animation != nullptr && (animation->anim_flags & 1) != 0 &&
-            skin_bone_count(animation->skin) > kFlagCarryBone) {
-            AnimGetBoneWorldTrans(carrier, 0x80000000 | kFlagCarryBone, 0, &back, &pose);
-        } else {
-            back.x -= pose.m[2][0] * 0.35f;
-            back.y += 0.5f;
-            back.z -= pose.m[2][2] * 0.35f;
-        }
-        Mat_SetTrans(&back, &pose);
-        move_flag(flag.model, pose);
-        if (flag.carrier == kHuman) View_SetDrawInOtherViewsOnly(flag.model, 0);
+        objective::carry(flag.model, carrier, flag.carrier);
         return;
     }
 
@@ -123,7 +88,7 @@ void update_flag(Team team, Round& match, float ticks) {
         const Team agent_team = match.teams[slot];
         if (agent_team == team && flag.state != FlagState::Dropped) continue;
         obj_tag* agent = live_agent(slot);
-        if (agent == nullptr || !touches(agent, flag.model, kPickupRadius)) continue;
+        if (agent == nullptr || !objective::touches(agent, flag.model, kPickupRadius)) continue;
         if (agent_team == team) {
             return_flag(flag);
             notice(PcText::ArenaFlagReturned, team, 0x14f);
@@ -186,7 +151,7 @@ void drop_carried_flag(int slot, obj_tag* carrier) {
     flag.carrier = kNoAgent;
     flag.return_ticks = kReturnTicks;
     View_SetDrawInAllViews(flag.model);
-    move_flag(flag.model, transform);
+    objective::move(flag.model, transform);
     notice(PcText::ArenaFlagDropped, team, 0x14f);
 }
 

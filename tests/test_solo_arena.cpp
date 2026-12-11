@@ -235,3 +235,22 @@ TEST(uplink_scores_for_controlled_dishes_and_gives_no_objective_points_for_kills
     match.add_uplink_time({kFirstBot, kFirstBot, kFirstBot}, kUplinkPointTicks * 4.0f);
     CHECK(match.team_scores[int(Team::Phoenix)] == 1);
 }
+
+TEST(industrial_espionage_scores_deliveries_independently_of_kills) {
+    Rules rules;
+    rules.scenario = kIndustrialEspionageScenario;
+    rules.score_limit = 2;
+    Round match;
+    match.begin(rules);
+
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.score[kFirstBot] == 1 && match.team_scores[int(Team::Phoenix)] == 0);
+    CHECK(match.capture(kFirstBot));
+    CHECK(match.captures[kFirstBot] == 1 && match.standing_score(kFirstBot) == 1);
+    CHECK(match.advance(kRespawnTicks) == (1u << kHuman));
+    CHECK(match.capture(kHuman));
+    CHECK(match.team_scores[int(Team::MI6)] == 1 && !match.finished());
+    CHECK(match.capture(kHuman));
+    CHECK(match.result().reason == FinishReason::ScoreLimit && match.winning_team() == Team::MI6);
+    CHECK(!match.capture(kFirstBot));
+}

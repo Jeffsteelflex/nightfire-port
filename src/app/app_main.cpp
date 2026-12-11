@@ -213,6 +213,7 @@
 #include "engine/player.h"
 #include "engine/solo_arena.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_espionage.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/player_weapon.h"
@@ -1045,6 +1046,18 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
             const _VECTOR& at = hill::marker()->pos;
             std::fprintf(f, "arena hill pos %.3f %.3f %.3f player_points %d progress %.2f\n",
                          at.x, at.y, at.z, match.hill_points[kHuman], match.hill_ticks[kHuman]);
+        }
+        if (rules.espionage_game()) {
+            if (const obj_tag* disc = espionage::disc_object()) {
+                std::fprintf(f, "arena disc carrier %d location %d pos %.3f %.3f %.3f\n",
+                             espionage::carrier(), espionage::spawn_index(), disc->pos.x, disc->pos.y, disc->pos.z);
+            }
+            for (Team team : {Team::Phoenix, Team::MI6}) {
+                if (const obj_tag* terminal = espionage::terminal_object(team)) {
+                    std::fprintf(f, "arena terminal %u pos %.3f %.3f %.3f\n", unsigned(team),
+                                 terminal->pos.x, terminal->pos.y, terminal->pos.z);
+                }
+            }
         }
         if (rules.uplink_game()) {
             for (int index = 0; index < kUplinkDishCount; ++index) {

@@ -18,6 +18,7 @@ void abandon_pickup(int slot);
 void pickup_removed(obj_tag* pickup);
 bool wants_pickup(int slot, const PICKUPINFO& pickup);
 bool take_pickup(obj_tag* agent, const PICKUPINFO& pickup);
+void grant_set_weapon(int slot, int set);
 
 float movement_speed(const Drone_tag* drone);
 float accuracy(int slot, float distance, bool moving_target);

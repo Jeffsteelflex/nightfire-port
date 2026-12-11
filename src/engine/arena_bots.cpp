@@ -7,6 +7,7 @@
 
 #include "engine/anim.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_espionage.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/drone.h"
@@ -170,6 +171,10 @@ void record_death(int slot, int killer) {
 obj_tag* choose_opponent(Drone_tag* drone, int slot) {
     const auto personality = settings(slot).personality;
     const obj_tag* guard = personality == BotPersonality::Guardian ? teammate(drone, slot) : nullptr;
+    const int disc_carrier = rules().espionage_game() ? espionage::carrier() : kNoAgent;
+    if (round().opponents(slot, disc_carrier)) {
+        if (obj_tag* carrier = live_agent(disc_carrier)) return carrier;
+    }
     obj_tag* best = nullptr;
     float best_priority = -std::numeric_limits<float>::infinity();
     float best_cost = std::numeric_limits<float>::infinity();
@@ -208,6 +213,7 @@ obj_tag* objective(Drone_tag* drone, int slot) {
     const auto& config = settings(slot);
     const bool busy = fighting(drone, 7.0f + level(config.aggression));
     const bool berserker = config.personality == BotPersonality::Berserker;
+    if (rules().espionage_game()) return espionage::bot_goal(slot, busy || berserker);
     if (rules().uplink_game()) {
         return busy || berserker ? nullptr : uplink::bot_goal(slot, config.personality == BotPersonality::Guardian);
     }
@@ -254,11 +260,28 @@ bool take_pickup(obj_tag* agent, const PICKUPINFO& pickup) {
     return true;
 }
 
+void grant_set_weapon(int slot, int set) {
+    if (slot < kFirstBot || slot >= kAgentCount) return;
+    auto* agent = live_agent(slot);
+    if (agent == nullptr) return;
+    for (int index = 1; index < kPickupSlotsPerSet; ++index) {
+        const int16_t item = Pickup_WeaponForSet(set, index);
+        const int weapon = weapon_class(item);
+        if (!usable(weapon) || state(slot).owned[weapon]) continue;
+        PICKUPINFO reward{};
+        reward.kind = kPickupWeapon;
+        reward.item = uint16_t(item);
+        reward.count = 999;
+        if (take_pickup(agent, reward)) return;
+    }
+}
+
 obj_tag* pickup_goal(Drone_tag* drone, int slot, bool has_objective) {
     BotState& bot = state(slot);
     const auto personality = settings(slot).personality;
     const bool unarmed = bot.weapon == 1;
-    if (rules().capture_the_flag() && ctf::flag_carrier(opposing_team(round().teams[slot])) == slot) return nullptr;
+    if ((rules().capture_the_flag() && ctf::flag_carrier(opposing_team(round().teams[slot])) == slot) ||
+        (rules().espionage_game() && espionage::carrier() == slot)) return nullptr;
     const bool greedy = personality == BotPersonality::Greedy;
     const bool collector = personality == BotPersonality::Collector;
     if (!unarmed && (personality == BotPersonality::Berserker || (has_objective && !collector && !greedy))) return nullptr;
