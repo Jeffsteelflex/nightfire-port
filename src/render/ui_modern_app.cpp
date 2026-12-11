@@ -110,19 +110,23 @@ void ModernUiApp::set_arena_entries(std::vector<ArenaMenuEntry> entries) {
 
 solo_arena::Launch ModernUiApp::take_arena() { return std::exchange(chosen_arena_, {}); }
 
+ui::ArenaResults::Action ModernUiApp::take_arena_result_action() {
+    return std::exchange(arena_result_action_, ui::ArenaResults::Action::None);
+}
+
 bool ModernUiApp::active() const {
-    return arena_.active() || pause_.active() || fail_.active() || results_.active() || front_.active() || warning_.active();
+    return arena_.active() || arena_results_active() || pause_.active() || fail_.active() || results_.active() || front_.active() || warning_.active();
 }
 
 uint32_t ModernUiApp::hidden_2d() const {
     // O fim de missão pela morte deixa o HUD (só a cortina de sangue está nele); as outras telas cobrem todo o 2D do
     // jogo (num fracasso por objetivo o HUD ainda mostra a vida e a munição).
-    if (arena_.active() || pause_.active() || results_.active() || front_.active() || warning_.active()) return ~0u;
+    if (arena_.active() || arena_results_active() || pause_.active() || results_.active() || front_.active() || warning_.active()) return ~0u;
     if (fail_.active()) return fail_.died() ? 1u << kMenuCamera : ~0u;
     return 0;
 }
 
-void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
+void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled, bool arena_results_enabled) {
     const MmSnapshot s = MenuModern_Snapshot();
     // As telas seguem o menu aberto do jogo.
     const auto follow = [&](auto& screen, MmScreen which, auto open) {
@@ -148,7 +152,10 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
     } else if (warning_.active() && !warning_.closing()) {
         warning_.close();
     }
-    if (Menu_PortTakeArenaPickerRequest()) {
+    arena_results_.follow(available_ && arena_results_enabled && s.screen == MmScreen::None && solo_arena::finished()
+                              ? &solo_arena::round() : nullptr);
+    const bool resume_arena = arena_setup_resume_.level != 0 && s.page == kMmFeMain;
+    if (Menu_PortTakeArenaPickerRequest() || resume_arena) {
         const auto from_label = [](uint32_t label) {
             const char* value = label != 0 ? Txt_BindLabel(label, 0) : nullptr;
             return value != nullptr ? ui::widen(value) : std::wstring{};
@@ -183,7 +190,7 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
             entry(0, 0x1b0, 0x100002f, 0), entry(1, 0x1b1, 0x1000030, 0), entry(2, 0x1b2, 0x1000031, 0),
         };
         arena_.open(std::move(maps), std::move(scenarios), std::move(characters), std::move(weapon_sets),
-                    std::move(respawn_choices));
+                    std::move(respawn_choices), std::exchange(arena_setup_resume_, {}));
         if (!arena_.active()) Menu_PortCloseArenaPicker();
     }
     if (!active()) {
@@ -205,6 +212,12 @@ void ModernUiApp::frame(float dt, const ModernUiInput& in, bool enabled) {
     ui_in.pad = psiInput_PlayerPad();
     ui_in.device = psiInput_ActiveDevice();
     const ui::Canvas cv = ui::make_canvas(renderer_->width(), renderer_->height());
+    if (arena_results_active()) {
+        arena_result_action_ = arena_results_.frame(dt, ui_in, cv, tokens_);
+        psiInput_SetModal(true);
+        was_active_ = true;
+        return;
+    }
     if (arena_.active()) {
         if (s.page != kMmFeMain) arena_.close();
         else chosen_arena_ = arena_.frame(dt, ui_in, cv, tokens_);
@@ -284,6 +297,12 @@ void ModernUiApp::draw(const std::vector<DrawItem>& overlay, const FrameParams& 
     const ui::Canvas cv = ui::make_canvas(renderer_->width(), renderer_->height());
     Renderer* r = renderer_;
     const ui::Measure measure = [r](const std::wstring& t, const ui::TextStyle& st) { return r->modern_measure(t, st); };
+    if (arena_results_active()) {
+        ui::DrawList list;
+        arena_results_.draw(list, ui::Frame{tokens_, cv, measure});
+        renderer_->draw_modern(list, cv);
+        return;
+    }
     if (front_.active() && !movie_full()) {
         // O menu principal, em camadas: o fundo, a arte do título (desfocada nos menus; ou o filme de fundo da página),
         // o véu, as imagens do jogo (o logotipo, a imagem da missão) e o resto. Com um filme de tela cheia, só ele (o
@@ -382,7 +401,7 @@ void ModernUiApp::draw_wheel(ui::WheelView view, const FrameParams& frame) {
 }
 
 bool ModernUiApp::mouse_active() const {
-    if (arena_.active()) return true;
+    if (arena_.active() || arena_results_active()) return true;
     if (pause_.active()) return pause_.mouse_active();
     if (fail_.active()) return fail_.mouse_active();
     if (results_.active()) return results_.mouse_active();
@@ -395,6 +414,7 @@ std::string ModernUiApp::describe() const {
     s += " | desenho " + (renderer_ != nullptr ? renderer_->modern_describe() : std::string("-"));
     s += " tokens " + tokens_status_;
     if (arena_.active()) s += "\n" + arena_.describe();
+    if (arena_results_active()) s += "\narena_results focus " + std::to_string(arena_results_.focus());
     char bridge[256];
     MenuModern_Describe(bridge, sizeof(bridge));
     s += "\n" + pause_.describe() + "\n" + fail_.describe() + "\n" + results_.describe() + "\n" + front_.describe() + "\n" +

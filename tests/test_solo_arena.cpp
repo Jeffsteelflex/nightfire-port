@@ -137,3 +137,80 @@ TEST(team_king_of_the_hill_combines_teammate_points_and_plays_through_a_tie) {
     CHECK(match.hill_points[kHuman] == 0 && match.score[kHuman] == 0 && match.deaths[ally] == 1);
     CHECK(match.winning_team() == Team::Phoenix);
 }
+
+TEST(timed_arena_ends_in_a_draw_without_a_sole_leader) {
+    Rules rules;
+    rules.duration_minutes = 1;
+    Round match;
+    match.begin(rules);
+    CHECK(match.seconds_left() == 60);
+    CHECK(match.advance(3599.0f) == 0 && match.seconds_left() == 1 && !match.finished());
+    CHECK(match.eliminate(kHuman, kNoAgent));
+    CHECK(match.advance(1.0f) == 0);
+    CHECK(match.finished() && match.result().reason == FinishReason::TimeLimit && match.result().draw());
+    CHECK(match.seconds_left() == 0 && match.respawn[kHuman] == 0.0f);
+    CHECK(!match.eliminate(kFirstBot, kHuman));
+    match.begin(rules);
+    CHECK(!match.finished() && match.deaths[kHuman] == 0 && match.seconds_left() == 60);
+}
+
+TEST(timed_ctf_uses_captures_instead_of_kills_to_choose_the_winning_team) {
+    Rules rules;
+    rules.scenario = kCaptureTheFlagScenario;
+    rules.duration_minutes = 1;
+    Round match;
+    match.begin(rules);
+    CHECK(match.capture(kHuman));
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.score[kFirstBot] == 1 && match.captures[kHuman] == 1);
+    CHECK(match.advance(3600.0f) == 0);
+    CHECK(match.result().reason == FinishReason::TimeLimit && match.winning_team() == Team::MI6);
+}
+
+TEST(top_agent_prevents_respawn_on_the_last_life_and_keeps_playing_until_one_survives) {
+    Rules rules;
+    rules.scenario = kTopAgentScenario;
+    rules.lives = 2;
+    rules.score_limit = 1;
+    rules.bots[2].enabled = true;
+    constexpr int last_bot = kFirstBot + 2;
+    Round match;
+    match.begin(rules);
+    CHECK(match.eliminate(kFirstBot, kHuman));
+    CHECK(match.lives_left(kFirstBot) == 1 && !match.finished());
+    CHECK(match.advance(kRespawnTicks) == (1u << kFirstBot));
+    CHECK(match.eliminate(kFirstBot, kNoAgent));
+    CHECK(match.eliminated(kFirstBot) && !match.finished());
+    CHECK(!match.eliminate(kFirstBot, last_bot));
+    CHECK(match.advance(kRespawnTicks) == 0);
+    CHECK(match.eliminate(kHuman, last_bot));
+    CHECK(match.advance(kRespawnTicks) == (1u << kHuman));
+    CHECK(match.eliminate(kHuman, last_bot));
+    CHECK(match.result().reason == FinishReason::LastStanding && match.winner() == last_bot);
+    CHECK(match.eliminated(kHuman) && match.advance(kRespawnTicks) == 0);
+}
+
+TEST(timed_top_agent_uses_lives_remaining) {
+    Rules rules;
+    rules.scenario = kTopAgentScenario;
+    rules.duration_minutes = 1;
+    Round match;
+    match.begin(rules);
+    CHECK(match.eliminate(kFirstBot, kNoAgent));
+    CHECK(match.advance(3600.0f) == 0);
+    CHECK(match.result().reason == FinishReason::TimeLimit && match.winner() == kHuman);
+}
+
+TEST(top_agent_resolves_the_round_if_the_only_local_player_is_eliminated) {
+    Rules rules;
+    rules.scenario = kTopAgentScenario;
+    rules.lives = 2;
+    rules.bots[1].enabled = true;
+    Round match;
+    match.begin(rules);
+    CHECK(match.eliminate(kFirstBot, kNoAgent));
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.advance(kRespawnTicks) == ((1u << kHuman) | (1u << kFirstBot)));
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.result().reason == FinishReason::OutOfLives && match.winner() == kFirstBot + 1);
+}

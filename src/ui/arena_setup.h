@@ -26,7 +26,7 @@ public:
     using RespawnChoices = std::array<Entry, solo_arena::kSpawnModeCount>;
 
     void open(std::vector<Entry> maps, std::vector<Entry> scenarios, std::vector<Entry> characters,
-              std::vector<Entry> weapon_sets, RespawnChoices respawn_choices);
+              std::vector<Entry> weapon_sets, RespawnChoices respawn_choices, solo_arena::Launch resume = {});
     void close() { open_ = false; }
     bool active() const { return open_; }
     Page page() const { return page_; }
@@ -38,7 +38,7 @@ public:
 private:
     enum class Action { Locked, Next, Map, Scenario, PlayerTeam, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
                         Environment, Start, PlayerHealth, BotEnabled, BotHealth, BotTeam, BotMoveSpeed, BotPersonality, BotAggression, BotAccuracy,
-                        BotReaction, BotRecovery, ScoreLimit, FriendlyFire, Professional,
+                        BotReaction, BotRecovery, ScoreLimit, Duration, Lives, FriendlyFire, Professional,
                         LocationDamage, WeaponSet, Respawn, FixedGuns, ExplosiveScenery, Grapple, MiniVehicles };
     struct Row {
         std::wstring label;

@@ -3,6 +3,8 @@
 #include "engine/arena_bots.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 
@@ -46,73 +48,138 @@ Team Rules::team_of(int slot) const {
 
 const char* team_name(Team team) { return team == Team::MI6 ? "MI6" : "Phoenix"; }
 
+void Round::begin(const Rules& rules) {
+    *this = {};
+    scenario = rules.scenario;
+    score_limit = std::clamp(rules.score_limit, 1, 120);
+    duration_minutes = std::clamp(rules.duration_minutes, 0, 60);
+    remaining_ticks_ = float(duration_minutes * 60 * 60);
+    life_limit = std::clamp(rules.lives, 1, 120);
+    participants = 1u << kHuman;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        teams[slot] = rules.team_of(slot);
+        if (slot >= kFirstBot && rules.bots[slot - kFirstBot].enabled) participants |= 1u << slot;
+    }
+}
+
+bool Round::participates(int slot) const {
+    return unsigned(slot) < kAgentCount && (participants & (1u << slot)) != 0;
+}
+
 bool Round::opponents(int first, int second) const {
-    return first != second && (!team_game() || teams[first] != teams[second]);
+    return participates(first) && participates(second) && first != second && (!team_game() || teams[first] != teams[second]);
 }
 
-Team Round::winning_team() const {
-    if (hill_game()) {
-        if (team_scores[0] == team_scores[1]) return Team::None;
-        const int leader = team_scores[0] > team_scores[1] ? 0 : 1;
-        return team_scores[leader] >= score_limit ? Team(leader) : Team::None;
-    }
-    for (int side = 0; side < int(team_scores.size()); ++side) {
-        if (team_scores[side] >= score_limit) return Team(side);
-    }
-    return Team::None;
+int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[slot]); }
+
+int Round::standing_score(int slot) const {
+    if (top_agent()) return lives_left(slot);
+    if (capture_the_flag()) return captures[slot];
+    if (hill_game()) return hill_points[slot];
+    return score[slot];
 }
 
-int Round::winner() const {
-    if (team_game()) return kNoAgent;
-    if (hill_game()) {
-        const auto leader = std::max_element(hill_points.begin(), hill_points.end());
-        if (*leader < score_limit || std::count(hill_points.begin(), hill_points.end(), *leader) != 1) return kNoAgent;
-        return int(leader - hill_points.begin());
+int Round::seconds_left() const {
+    return duration_minutes == 0 ? 0 : int(std::ceil(remaining_ticks_ / 60.0f));
+}
+
+int Round::leading_agent(int minimum) const {
+    int high = minimum;
+    int leader = kNoAgent;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if (!participates(slot)) continue;
+        const int points = standing_score(slot);
+        if (points > high) {
+            high = points;
+            leader = slot;
+        } else if (points == high) {
+            leader = kNoAgent;
+        }
     }
-    const auto winner = std::find_if(score.begin(), score.end(), [&](int value) { return value >= score_limit; });
-    return winner != score.end() ? int(winner - score.begin()) : kNoAgent;
+    return leader;
+}
+
+void Round::finish(FinishReason reason, int winner, Team team) {
+    result_ = {reason, winner, team};
+    respawn.fill(0.0f);
+}
+
+void Round::check_score() {
+    if (top_agent()) {
+        unsigned survivors = participants;
+        for (int slot = 0; slot < kAgentCount; ++slot) {
+            if (eliminated(slot)) survivors &= ~(1u << slot);
+        }
+        if (std::has_single_bit(survivors) && std::popcount(participants) > 1) {
+            finish(FinishReason::LastStanding, std::countr_zero(survivors), Team::None);
+        } else if (eliminated(kHuman)) {
+            // A solo match ends when its only local player has used their last life.
+            finish(FinishReason::OutOfLives, leading_agent(0), Team::None);
+        }
+        return;
+    }
+    if (team_game()) {
+        const int lead = team_scores[0] > team_scores[1] ? 0 : 1;
+        if (team_scores[lead] >= score_limit && team_scores[lead] > team_scores[1 - lead]) {
+            finish(FinishReason::ScoreLimit, kNoAgent, Team(lead));
+        }
+        return;
+    }
+    const int winner = leading_agent(score_limit - 1);
+    if (winner != kNoAgent) finish(FinishReason::ScoreLimit, winner, Team::None);
 }
 
 bool Round::eliminate(int victim, int killer) {
-    if (unsigned(victim) >= kAgentCount || finished() || respawn[victim] > 0.0f) return false;
+    if (!participates(victim) || finished() || eliminated(victim) || respawn[victim] > 0.0f) return false;
     ++deaths[victim];
-    if (unsigned(killer) < kAgentCount) {
+    if (participates(killer)) {
         const bool enemy = opponents(killer, victim);
         if (enemy) ++score[killer];
         const int points = enemy ? 1 : -1;
         if (hill_game()) hill_points[killer] += points;
         if (team_game() && !capture_the_flag()) team_scores[int(teams[killer])] += points;
     }
-    if (finished()) {
-        respawn.fill(0.0f);
-    } else {
-        respawn[victim] = kRespawnTicks;
-    }
+    check_score();
+    if (!finished() && !eliminated(victim)) respawn[victim] = kRespawnTicks;
     return true;
 }
 
 bool Round::capture(int carrier) {
-    if (!capture_the_flag() || finished() || unsigned(carrier) >= kAgentCount || teams[carrier] == Team::None) return false;
+    if (!capture_the_flag() || finished() || !participates(carrier) || teams[carrier] == Team::None) return false;
+    ++captures[carrier];
     ++team_scores[int(teams[carrier])];
-    if (finished()) respawn.fill(0.0f);
+    check_score();
     return true;
 }
 
 void Round::add_hill_time(unsigned occupants, float ticks) {
     if (!hill_game() || !(ticks > 0.0f) || finished()) return;
     for (int slot = 0; slot < kAgentCount; ++slot) {
-        if ((occupants & (1u << slot)) == 0 || respawn[slot] > 0.0f) continue;
+        if ((occupants & participants & (1u << slot)) == 0 || respawn[slot] > 0.0f) continue;
         hill_ticks[slot] += ticks;
         const int points = int(hill_ticks[slot] / kHillPointTicks);
         hill_ticks[slot] -= float(points) * kHillPointTicks;
         hill_points[slot] += points;
         if (team_game()) team_scores[int(teams[slot])] += points;
     }
-    if (finished()) respawn.fill(0.0f);
+    check_score();
 }
 
 unsigned Round::advance(float ticks) {
     if (finished() || ticks <= 0.0f) return 0;
+    if (duration_minutes != 0) {
+        remaining_ticks_ = std::max(0.0f, remaining_ticks_ - ticks);
+        if (remaining_ticks_ == 0.0f) {
+            if (team_game()) {
+                const auto team = team_scores[0] == team_scores[1] ? Team::None
+                                                                  : (team_scores[0] > team_scores[1] ? Team::Phoenix : Team::MI6);
+                finish(FinishReason::TimeLimit, kNoAgent, team);
+            } else {
+                finish(FinishReason::TimeLimit, leading_agent(std::numeric_limits<int>::min()), Team::None);
+            }
+            return 0;
+        }
+    }
     unsigned due = 0;
     for (unsigned i = 0; i < respawn.size(); ++i) {
         if (respawn[i] == 0.0f) continue;
@@ -302,7 +369,7 @@ void bot_removed(const obj_tag* obj) {
 }
 
 obj_tag* live_agent(int slot) {
-    if (unsigned(slot) >= kAgentCount || !ResetMap_IsSoloArena()) return nullptr;
+    if (unsigned(slot) >= kAgentCount || !ResetMap_IsSoloArena() || match.eliminated(slot)) return nullptr;
     obj_tag* obj = slot == kHuman ? glb_players[kHuman] : arena_bots[slot - kFirstBot];
     if (obj == nullptr || (obj->life & 1) != 0) return nullptr;
     if (slot == kHuman) return obj->type == 3 && bloke_of(obj)->health > 0.0f ? obj : nullptr;
@@ -337,10 +404,8 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
 
 void MP_Init() {
     using namespace nf::solo_arena;
-    match = {};
+    match.begin(match_rules);
     spawn_count = 0;
-    match.score_limit = match_rules.score_limit;
-    match.scenario = match_rules.scenario;
     ctf::reset();
     bots::reset();
     hill::reset();
@@ -351,7 +416,6 @@ void MP_Init() {
         pending_call("MP_Init");
         return;
     }
-    for (int slot = 0; slot < kAgentCount; ++slot) match.teams[slot] = match_rules.team_of(slot);
     if (match_rules.weapon_set == kRandomPickupSet) Pickup_MakeRandomWeaponSet();
 }
 
@@ -371,6 +435,7 @@ void MP_Start() {
     ground_spawns();
     const int point = choose_spawn(kHuman);
     if (!have_marker) {
+        match.duration_minutes = 0;
         Player_Start();
         return;
     }
@@ -379,10 +444,12 @@ void MP_Start() {
     if (Player_Init(kHuman, &spawn.pos, &spawn.rot, &params) == nullptr) return;
     match.spawn_index[kHuman] = point;
     bot_enabled = spawn_count > 1 && (!match.team_game() || match_rules.has_opposing_bot()) && supports_bot();
-    if (bot_enabled) {
-        for (int i = 0; i < kMaxBots; ++i) {
-            if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
-        }
+    if (!bot_enabled) {
+        match.duration_minutes = 0;
+        return;
+    }
+    for (int i = 0; i < kMaxBots; ++i) {
+        if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
     }
 }
 
@@ -392,7 +459,7 @@ void MP_Update() {
         pending_call("MP_Update");
         return;
     }
-    if (glb_players[kHuman] == nullptr || GS_IsPaused(-1)) return;
+    if (glb_players[kHuman] == nullptr || GS_IsPaused(-1) || match.finished()) return;
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
         const obj_tag* bot = arena_bots[slot - kFirstBot];
         if (bot != nullptr && static_cast<const Drone_tag*>(bot->data)->health <= 0.0f && match.respawn[slot] == 0.0f) {

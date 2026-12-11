@@ -404,6 +404,7 @@ add_library(nf_ui_modern STATIC
     src/ui/modern_end.cpp
     src/ui/modern_front.cpp
     src/ui/arena_setup.cpp
+    src/ui/arena_results.cpp
     src/ui/modern_dossier.cpp
     src/ui/modern_wheel.cpp
     src/ui/modern_setup.cpp

@@ -17,7 +17,8 @@ struct SetupInput {
         setup.open({{0x07000024, L"Skyrail", {}}, {nf::solo_arena::kRavine, L"Ravine", {}}},
                    {{0, L"Quick Game", {}}, {1, L"Arena", {}}, {0x20000002, L"Team Arena", {}}, {0x20000004, L"Capture the Flag", {}},
                     {nf::solo_arena::kKingOfTheHillScenario, L"King of the Hill", {}},
-                    {nf::solo_arena::kTeamKingOfTheHillScenario, L"Team King of the Hill", {}}},
+                    {nf::solo_arena::kTeamKingOfTheHillScenario, L"Team King of the Hill", {}},
+                    {nf::solo_arena::kTopAgentScenario, L"Top Agent", {}}},
                    {{0, L"Bond", {}, 0, nf::solo_arena::kBondSkin}, {1, L"Drake", {}, 0, 0x50000a5, 0x21b}},
                    {{0, L"Normal", {}}, {1, L"Pistols", {}}, {2, L"Random", {}}},
                    {{{0, L"Near", {}}, {1, L"Far", {}}, {2, L"Random", {}}}});
@@ -104,7 +105,7 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     for (int row = 0; row < 4; ++row) ui.press(nf::key::Up);
     const auto launch = ui.press(nf::key::Return);
     CHECK(launch.level == 0x07000024 && launch.rules.bots[0].enabled && launch.rules.bots[0].health == 75);
-    CHECK(launch.rules.score_limit == 5 && launch.rules.player_health == 125);
+    CHECK(launch.rules.score_limit == 4 && launch.rules.player_health == 125);
     CHECK(launch.rules.weapon_set == 1 && launch.rules.spawn_mode == nf::solo_arena::SpawnMode::Far);
     CHECK(launch.rules.fixed_gun_emplacements && launch.rules.explosive_scenery);
     CHECK(!launch.rules.grapple);
@@ -273,4 +274,30 @@ TEST(arena_setup_applies_bot_traits_to_the_selected_slot) {
     CHECK(bot.recovery == 125);
     CHECK(launch.rules.bots[1].personality == BotPersonality::TeamPlayer);
     CHECK(launch.rules.bots[1].move_speed == 2);
+}
+
+TEST(arena_setup_applies_duration_and_lives_to_top_agent) {
+    using nf::key::Down, nf::key::Escape, nf::key::Left, nf::key::Return, nf::key::Right, nf::key::Up;
+    using namespace nf::solo_arena;
+    SetupInput ui;
+    ui.press(Return);
+    ui.press(Return);
+    for (int i = 0; i < 5; ++i) ui.press(Down);
+    ui.press(Return);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);
+    ui.press(Down);
+    ui.press(Down);
+    ui.press(Return);
+    CHECK(ui.setup.page() == ArenaSetup::Page::Rules);
+    ui.press(Left);
+    ui.press(Down);
+    ui.press(Right);
+    ui.press(Escape);
+    ui.press(Up);
+    ui.press(Up);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.top_agent());
+    CHECK(launch.rules.lives == kTopAgentLives - 1 && launch.rules.duration_minutes == 1);
 }

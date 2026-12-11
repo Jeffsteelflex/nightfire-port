@@ -229,6 +229,7 @@
 #include "engine/menu_dossier.h"
 #include "engine/menu_frontend.h"
 #include "engine/menu_mouse.h"
+#include "engine/menu_modern.h"
 #include "engine/menu_pc_controls.h"
 #include "engine/resetmap.h"
 #include "engine/scenery.h"
@@ -1027,6 +1028,10 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                      int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
         std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
                      match.score[kHuman], match.deaths[kHuman], match.winner());
+        std::fprintf(f, "arena flow duration %d remaining %d lives %d player_lives %d result %d draw %d\n",
+                     match.duration_minutes, match.seconds_left(), match.top_agent() ? match.life_limit : 0,
+                     match.top_agent() ? match.lives_left(kHuman) : 0, int(match.result().reason),
+                     match.finished() && match.result().draw());
         if (rules.capture_the_flag()) {
             for (Team team : {Team::Phoenix, Team::MI6}) {
                 if (const obj_tag* flag = ctf::flag_object(team)) {
@@ -2584,7 +2589,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             }
             // Só do PC: com um menu aberto, o mouse fica solto e o cursor do Windows aparece enquanto o mouse é
             // usado (engine/menu_mouse.h); fechado o menu, a captura volta.
-            const bool menu_open = MenuManager_GetStatus() != 0;
+            const bool menu_open = MenuManager_GetStatus() != 0 || modern.arena_results_active();
             g_psi_keyboard_mouse.cursor_inside = false;
             g_psi_keyboard_mouse.view_width = renderer.width();
             g_psi_keyboard_mouse.view_height = renderer.height();
@@ -2644,7 +2649,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 wheel = window.take_wheel();
                 // Um menu aberto (pausa, fim de missão, menu principal) recebe o teclado também na câmera
                 // livre (o menu principal não tem jogador).
-                if (!free_cam || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0) {
+                if (!free_cam || menu_open || BGFMVPlaying != 0) {
                     // O jogador: o estado do teclado e o mouse vão para o psiInput (lidos a cada tick). Num menu
                     // o mouse está solto e o teclado vale do mesmo jeito; num filme também (Start o pula: o GF_MOVIE
                     // das missões não tem jogador nem menu).
@@ -2754,7 +2759,21 @@ int nf_app_main(int argc, wchar_t** argv) {
                 }
                 // As telas Modern seguem os menus do jogo (a pausa, o fim de missão, o resultado) e só abrem com o
                 // estilo Modern em vigor.
-                modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern);
+                modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern, d3d9 == nullptr);
+                using ArenaResultAction = nf::ui::ArenaResults::Action;
+                const auto result_action = modern.take_arena_result_action();
+                if (result_action == ArenaResultAction::Replay) {
+                    request_level(level_index, 1, true, nf::solo_arena::rules());
+                } else if (result_action == ArenaResultAction::MatchOptions || result_action == ArenaResultAction::MainMenu) {
+                    const auto front = std::find(levels.begin(), levels.end(), "07000048");
+                    if (front != levels.end()) {
+                        if (result_action == ArenaResultAction::MatchOptions) {
+                            modern.resume_arena_setup({GameState.level_file, nf::solo_arena::rules()});
+                        }
+                        GameState.menu_page = kMmFeMain;
+                        request_level(size_t(front - levels.begin()), 1);
+                    }
+                }
                 const auto arena = modern.take_arena();
                 if (arena.level != 0) {
                     char hash[9];
@@ -3069,31 +3088,12 @@ int nf_app_main(int argc, wchar_t** argv) {
                     modern.draw_wheel(nf::ui::make_wheel_view(g_wheel, wkey, wglyph), frame);
                 }
             }
-            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::finished()) {
-                const auto& match = nf::solo_arena::round();
-                const auto cv = nf::ui::make_canvas(renderer.width(), renderer.height());
-                const auto& tokens = modern.tokens();
-                const float center = (cv.left + cv.right) * 0.5f;
-                const float top = cv.top + 26.0f;
-                const nf::ui::Rect panel{center - 245.0f, top, center + 245.0f, top + 94.0f};
+            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::active() &&
+                !nf::solo_arena::finished()) {
+                const auto canvas = nf::ui::make_canvas(renderer.width(), renderer.height());
                 nf::ui::DrawList hud;
-                hud.fill(panel, nf::ui::rgb(0x0b0806, 0.82f), 5.0f);
-                const int winner = match.winner();
-                char result[kStringHeapSize];
-                if (match.team_game()) {
-                    std::snprintf(result, sizeof(result), PcText_Get(PcText::ArenaAgentWins),
-                                  nf::solo_arena::team_name(match.winning_team()));
-                } else if (winner == nf::solo_arena::kHuman) {
-                    std::snprintf(result, sizeof(result), "%s", PcText_Get(PcText::ArenaYouWin));
-                } else {
-                    std::snprintf(result, sizeof(result), PcText_Get(PcText::ArenaAgentWins), nf::solo_arena::agent_name(winner));
-                }
-                hud.text({panel.x0, top + 8.0f, panel.x1, top + 44.0f}, nf::ui::widen(result),
-                         tokens.type.prompt, tokens.color.text, nf::ui::Align::Centre);
-                hud.text({panel.x0, top + 49.0f, panel.x1, panel.y1},
-                         nf::ui::widen(PcText_Get(PcText::ArenaRoundExit)), tokens.type.prompt, tokens.color.text_2,
-                         nf::ui::Align::Centre);
-                renderer.draw_modern(hud, cv);
+                nf::ui::draw_arena_status(hud, canvas, modern.tokens(), nf::solo_arena::round());
+                if (!hud.cmds.empty()) renderer.draw_modern(hud, canvas);
             }
             renderer.gpu_frame_end();
             if (bench.started) {

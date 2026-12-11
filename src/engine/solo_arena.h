@@ -16,6 +16,8 @@ constexpr int kNoAgent = -1;
 constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kTeamArenaScenario = 0x20000002;
 constexpr uint32_t kCaptureTheFlagScenario = 0x20000004;
+constexpr uint32_t kTopAgentScenario = 0x10;
+constexpr int kTopAgentLives = 10;
 constexpr uint32_t kKingOfTheHillScenario = 0x40000800;
 constexpr uint32_t kTeamKingOfTheHillScenario = 0x60001000;
 constexpr int kHillScoreLimit = 10;
@@ -58,6 +60,8 @@ struct BotSettings {
 struct Rules {
     uint32_t scenario = kArenaScenario;
     int score_limit = kScoreLimit;
+    int duration_minutes = 0;
+    int lives = kTopAgentLives;
     int player_health = 100;
     std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {.teammate = true}, {}, {.teammate = true}}};
     bool professional = false;
@@ -74,6 +78,7 @@ struct Rules {
 
     int bot_count() const;
     bool has_opposing_bot() const;
+    bool top_agent() const { return scenario == kTopAgentScenario; }
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
@@ -93,13 +98,26 @@ void register_spawn(const _VECTOR& pos, const _VECTOR& rot, uint16_t group);
 int spawn_point_count();
 int spawn_group(int index);
 
+enum class FinishReason { Playing, ScoreLimit, TimeLimit, LastStanding, OutOfLives };
+
+struct RoundResult {
+    FinishReason reason = FinishReason::Playing;
+    int winner = kNoAgent;
+    Team team = Team::None;
+    bool draw() const { return reason != FinishReason::Playing && winner == kNoAgent && team == Team::None; }
+};
+
 struct Round {
     std::array<float, kAgentCount> respawn{};
     std::array<int, kAgentCount> score{};
     std::array<int, kAgentCount> deaths{};
+    std::array<int, kAgentCount> captures{};
     std::array<int, kAgentCount> spawn_index{-1, -1, -1, -1, -1};
 
     int score_limit = kScoreLimit;
+    int life_limit = kTopAgentLives;
+    int duration_minutes = 0;
+    unsigned participants = (1u << kAgentCount) - 1;
 
     std::array<Team, kAgentCount> teams{Team::None, Team::None, Team::None, Team::None, Team::None};
     std::array<int, 2> team_scores{};
@@ -110,14 +128,30 @@ struct Round {
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
+    bool top_agent() const { return scenario == kTopAgentScenario; }
+    bool participates(int slot) const;
     bool opponents(int first, int second) const;
-    int winner() const;
-    Team winning_team() const;
-    bool finished() const { return team_game() ? winning_team() != Team::None : winner() != kNoAgent; }
+    int standing_score(int slot) const;
+    int lives_left(int slot) const;
+    bool eliminated(int slot) const { return top_agent() && participates(slot) && lives_left(slot) == 0; }
+    int seconds_left() const;
+    const RoundResult& result() const { return result_; }
+    int winner() const { return result_.winner; }
+    Team winning_team() const { return result_.team; }
+    bool finished() const { return result_.reason != FinishReason::Playing; }
+    void begin(const Rules& rules);
     bool eliminate(int victim, int killer);
     bool capture(int carrier);
     void add_hill_time(unsigned occupants, float ticks);
     unsigned advance(float ticks);
+
+private:
+    int leading_agent(int minimum) const;
+    void check_score();
+    void finish(FinishReason reason, int winner, Team team);
+
+    float remaining_ticks_ = 0.0f;
+    RoundResult result_;
 };
 
 bool active();

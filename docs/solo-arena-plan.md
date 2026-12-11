@@ -7,7 +7,7 @@ From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, se
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
 - **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Set its movement speed, personality, aggression, accuracy, reaction time, and recovery rate in **Bot settings**. Return to **Match options** and choose **Start match**.
-- **Game rules**. Set the score limit. Arena and Team Arena score eliminations. Capture the Flag scores captures. The hill scenarios score time in the hill and eliminations.
+- **Game rules**. Set **Duration** to a time limit or leave it **Unlimited**. Set the score limit for Arena, Team Arena, Capture the Flag, and both hill scenarios. In Top Agent, set **Lives**. The clock stops while you pause. If time runs out, the player or team in the lead wins, and a tied lead is a draw.
 - **Player modifiers**. Choose from 11 weapon presets and toggle professional mode or location damage. Weapon sets control starting weapons and the map's weapon slots. Bots start with the first weapon they can use from the set and can collect weapons, ammo, and armor during play. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns.
 - **Environment**. Choose **Random** (the default), **Near**, or **Far** under **Respawn**. Players and bots use the map's spawn positions and facing directions when entering or respawning. **Near** favors the spawn closest to a living opponent. **Far** favors the spawn whose closest living opponent is farthest away. With no living opponent, the game picks a point at random.
 - **Fixed Gun Emplacements**. Turn this on to add mounted guns where the map has placements. Approach a gun and press Action to mount it. Aim and fire with your normal controls, then press Action to dismount.
@@ -18,7 +18,9 @@ Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pe
 
 The radar rotates with your view and shows a grey dot for each living opponent when radar is enabled. Contacts beyond 50 metres appear at its edge. The Arena HUD shows your credited kills and deaths. An environmental death counts as a death without awarding a kill.
 
-During or after a round, press **Esc** to open the pause menu. Choose **Restart Mission** to start a fresh round with the same match settings, or **Quit Mission** to return to the main menu. Press **Enter** on the action and confirm **Yes**. Both actions work with the player alive or dead.
+During a round, press **Esc** to pause. **Restart Mission** starts a fresh round with the same settings, and **Quit Mission** returns to the main menu. Confirm with **Yes**.
+
+When the round ends, **Match results** shows standings, kills, deaths, and the scenario's objective score or remaining lives. Use **Play again** to start a fresh round with the same settings, **Match options** to change the setup, or **Main menu** to exit multiplayer. Press **Esc** or the controller's back button to return to Match options.
 
 Other scenarios, human character selection beyond Bond, split-screen, and online play are planned.
 
@@ -33,6 +35,10 @@ Bots choose weapons based on distance, damage, rate of fire, and remaining ammun
 In **AI bots**, enable at least one opponent, then choose each bot's **Team** in its settings. A 2v2 starts with Bot 1 and Bot 3 on the opposing side and Bot 2 on your side when all three are enabled. To change sides for a bot, select its **Team** row. **Friendly fire** is off by default and can be changed in **Player modifiers**.
 
 Teams score one point per opponent eliminated. A team kill or self-inflicted death costs the team one point. A death without an attacker awards no point. The first team to the score limit wins. The HUD shows your team's score first, followed by the opposing score and your own kills and deaths. Radar shows MI6 in blue and Phoenix in red. Initial spawns and respawns use points assigned to each player's team.
+
+## Top Agent
+
+Choose **Top Agent** on any arena with bot support. Each death uses a life. Agents respawn while they have lives left. The last surviving agent wins. If time expires or the local player runs out of lives with multiple bots still in play, the agent with the most remaining lives wins. A tied lead is a draw.
 
 ## Capture the Flag
 

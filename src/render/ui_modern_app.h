@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "game/menu_tables.h"
+#include "ui/arena_results.h"
 #include "ui/arena_setup.h"
 #include "ui/modern_end.h"
 #include "ui/modern_front.h"
@@ -53,7 +54,7 @@ public:
     bool active() const;
     // Um quadro de vídeo: dt em segundos; enabled: o estilo Modern em vigor (só abre telas com ele; uma tela aberta
     // fica até o menu do jogo fechar).
-    void frame(float dt, const ModernUiInput& in, bool enabled);
+    void frame(float dt, const ModernUiInput& in, bool enabled, bool arena_results_enabled);
     // As câmeras cujo 2D some por baixo da tela (bit i = glb_viewer[i]; ~0: todo o 2D). 0 sem tela.
     uint32_t hidden_2d() const;
     // Depois de renderer.render() com a cena: o desfoque, o 2D que fica (overlay, nítido) e a tela.
@@ -71,6 +72,9 @@ public:
     }
     void set_arena_entries(std::vector<ArenaMenuEntry> entries);
     solo_arena::Launch take_arena();
+    bool arena_results_active() const { return arena_results_.active(); }
+    ui::ArenaResults::Action take_arena_result_action();
+    void resume_arena_setup(solo_arena::Launch launch) { arena_setup_resume_ = launch; }
     std::string describe() const;
     const ui::PauseScreen& pause() const { return pause_; }
     // Os tokens em vigor (a roda de armas, ui/modern_wheel.h, desenha com eles).
@@ -97,6 +101,9 @@ private:
     ui::ResultsScreen results_;
     ui::FrontScreen front_;
     ui::ArenaSetup arena_;
+    ui::ArenaResults arena_results_;
+    ui::ArenaResults::Action arena_result_action_ = ui::ArenaResults::Action::None;
+    solo_arena::Launch arena_setup_resume_;
     std::vector<ArenaMenuEntry> arena_entries_;
     solo_arena::Launch chosen_arena_;
     ui::WarningScreen warning_;
