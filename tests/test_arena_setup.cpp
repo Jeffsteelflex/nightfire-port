@@ -53,10 +53,6 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     CHECK(ui.setup.page() == Page::Map);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Scenario);
-    ui.press(nf::key::Up);
-    ui.press(nf::key::Return);
-    CHECK(ui.setup.page() == Page::Scenario);
-    ui.press(nf::key::Down);
     ui.press(nf::key::Return);
     CHECK(ui.setup.page() == Page::Character);
     ui.press(nf::key::Return);
@@ -450,4 +446,17 @@ TEST(custom_weapon_set_edits_each_slot_and_commits_the_draft_only_on_confirm) {
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.weapon_set == kCustomPickupSet);
     CHECK(launch.rules.custom_weapons == expected);
+}
+
+TEST(quick_game_starts_timed_arena_with_three_bots_on_a_supported_map) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    SetupInput ui;
+    ui.press(Return);
+    ui.press(Down);  // Quick Game picks a bot-enabled arena even after Ravine was highlighted.
+    ui.press(Return);
+    ui.press(Up);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024 && launch.rules.scenario == kArenaScenario);
+    CHECK(launch.rules.duration_minutes == 10 && launch.rules.score_limit == 10 && launch.rules.bot_count() == 3);
 }

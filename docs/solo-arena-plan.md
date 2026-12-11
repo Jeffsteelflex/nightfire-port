@@ -23,6 +23,8 @@ During a round, press **Esc** to pause. **Restart Mission** starts a fresh round
 
 When the round ends, **Match results** shows standings, kills, deaths, and the scenario's objective score or remaining lives. Use **Play again** to start a fresh round with the same settings, **Match options** to change the setup, or **Main menu** to exit multiplayer. Press **Esc** or the controller's back button to return to Match options.
 
+**Quick Game** starts a ten-minute Arena match with a ten-kill limit and three bots. It chooses a map from the seven arenas with bot navigation.
+
 Human character selection beyond Bond, split-screen, and online play are planned.
 
 ## Bot behavior

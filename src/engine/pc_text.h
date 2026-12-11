@@ -408,6 +408,7 @@ enum class PcText : uint16_t {
     ArenaStrikes,
     ArenaRoundsToWin,
     ArenaRoundDuration,
+    ArenaQuickRule,
     ArenaAssassinRole,
     ArenaTargetRole,
     ArenaHillEntered,

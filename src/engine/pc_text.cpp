@@ -523,6 +523,7 @@ const Entry kTable[] = {
     {"Ataques", "Strikes"},
     {"Rodadas para vencer", "Rounds to win"},
     {"Duração da rodada", "Round duration"},
+    {"Jogue uma partida de Arena em um mapa aleatório contra três bots.", "Start an Arena match on a random map against three bots."},
     {"Alvo: %s", "Target: %s"},
     {"Assassino: %s", "Assassin: %s"},
     {"Você está na zona.", "You are in the hill."},

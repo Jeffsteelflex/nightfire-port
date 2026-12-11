@@ -89,6 +89,7 @@ private:
     void go(Page page, int focus = 0);
     void back();
     solo_arena::Launch choose(const Row& row);
+    solo_arena::Launch quick_game();
     static bool adjustable(Action action);
     void adjust(Action action, int direction);
     const Entry* selected_map() const;

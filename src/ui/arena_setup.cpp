@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "engine/pc_text.h"
+#include "engine/view.h"
 
 namespace nf::ui {
 namespace {
@@ -24,6 +25,7 @@ using solo_arena::kHillScoreLimit;
 using solo_arena::is_hill_scenario;
 using solo_arena::Team;
 using solo_arena::team_name;
+constexpr uint32_t kQuickGame = 0;
 constexpr int kVisibleRows = 8;
 constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
@@ -154,6 +156,14 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
     const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
+            if (action == Scenario && entry.id == kQuickGame) {
+                const bool available = std::any_of(maps_.begin(), maps_.end(), [](const Entry& map) {
+                    return map.id != solo_arena::kRavine;
+                });
+                list.push_back({entry.title, available ? Scenario : Locked, {}, text(PcText::ArenaQuickRule),
+                                entry.image, entry.id});
+                continue;
+            }
             const bool needs_bots = action == Scenario &&
                                     (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
                                      entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
@@ -317,6 +327,32 @@ void ArenaSetup::back() {
     nav_.reset();
 }
 
+solo_arena::Launch ArenaSetup::quick_game() {
+    std::vector<uint32_t> maps;
+    for (const Entry& map : maps_) {
+        if (map.id != solo_arena::kRavine) maps.push_back(map.id);
+    }
+    if (maps.empty()) return {};
+    solo_arena::Launch launch{maps[Rand_Rand(uint32_t(maps.size()))], {}};
+    launch.rules.score_limit = 10;
+    launch.rules.duration_minutes = 10;
+    constexpr std::array<unsigned, 3> characters{1, 3, 2};
+    for (size_t slot = 0; slot < characters.size(); ++slot) {
+        auto& bot = launch.rules.bots[slot];
+        bot.enabled = true;
+        bot.teammate = false;
+        const auto variant = std::find_if(characters_.begin(), characters_.end(), [&](const Entry& entry) {
+            return entry.id == characters[slot] && entry.skin != 0;
+        });
+        if (variant != characters_.end()) {
+            bot.skin = variant->skin;
+            bot.name_label = variant->name_label;
+        }
+    }
+    close();
+    return launch;
+}
+
 solo_arena::Launch ArenaSetup::choose(const Row& row) {
     using enum Action;
     switch (row.action) {
@@ -329,6 +365,7 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
             break;
         }
         case Scenario: {
+            if (row.id == kQuickGame) return quick_game();
             const auto score_limit = [](uint32_t scenario) {
                 if (scenario == kUplinkScenario) return kUplinkScoreLimit;
                 if (scenario == kDemolitionScenario || scenario == kProtectionScenario ||
