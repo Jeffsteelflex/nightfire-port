@@ -87,6 +87,8 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     CHECK(ui.setup.describe().ends_with("weapon_set 2 spawn_mode 2"));
     ui.press(nf::key::Right);
     ui.press(nf::key::Right);
+    for (int row = 0; row < 3; ++row) ui.press(nf::key::Down);
+    ui.press(nf::key::Right);  // Team ID.
     ui.press(nf::key::Escape);
     ui.press(nf::key::Down);
     ui.press(nf::key::Return);
@@ -105,6 +107,7 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     CHECK(launch.level == 0x07000024 && launch.rules.bots[0].enabled && launch.rules.bots[0].health == 75);
     CHECK(launch.rules.score_limit == 4 && launch.rules.player_health == 125);
     CHECK(launch.rules.weapon_set == 1 && launch.rules.spawn_mode == nf::solo_arena::SpawnMode::Far);
+    CHECK(!launch.rules.team_id);
     CHECK(launch.rules.fixed_gun_emplacements && launch.rules.explosive_scenery);
     CHECK(!launch.rules.grapple);
     CHECK(launch.rules.mini_vehicles == nf::solo_arena::MiniVehicles::Helicopters);
@@ -202,6 +205,7 @@ TEST(arena_setup_launches_team_arena_with_both_sides) {
     CHECK(launch.rules.team_of(kHuman) == Team::Phoenix && launch.rules.team_of(kFirstBot) == Team::Phoenix);
     CHECK(launch.rules.team_of(kFirstBot + 1) == Team::MI6);
     CHECK(launch.rules.bot_count() == 2 && launch.rules.has_opposing_bot() && launch.rules.friendly_fire);
+    CHECK(launch.rules.team_id);
 }
 
 TEST(arena_setup_launches_capture_the_flag_with_team_options) {

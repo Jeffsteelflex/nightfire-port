@@ -79,6 +79,7 @@ struct Rules {
     std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {.teammate = true}, {}, {.teammate = true}}};
     bool professional = false;
     bool location_damage = true;
+    bool team_id = true;
     bool fixed_gun_emplacements = false;
     bool explosive_scenery = false;
     bool grapple = true;

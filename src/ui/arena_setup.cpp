@@ -281,7 +281,8 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                      rules.team_game() ? toggle(rules.friendly_fire) : later,
                      rules.team_game() ? text(friendly_fire_help) : L""}, std::move(weapon_set),
                     {text(PcText::ArenaProfessional), Professional, toggle(rules.professional), text(PcText::ArenaProfessionalHelp)},
-                    {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)}};
+                    {text(PcText::ArenaLocationDamage), LocationDamage, toggle(rules.location_damage), text(PcText::ArenaLocationHelp)},
+                    {text(PcText::ArenaTeamId), TeamId, toggle(rules.team_id), text(PcText::ArenaTeamIdHelp)}};
         }
         case Page::WeaponSets:
         case Page::WeaponCatalog:
@@ -458,6 +459,7 @@ void ArenaSetup::adjust(Action action, int direction) {
         }
         case Action::Grapple: rules.grapple = !rules.grapple; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
+        case Action::TeamId: rules.team_id = !rules.team_id; break;
         case Action::WeaponSet: {
             const int count = int(weapon_sets_.size());
             rules.weapon_set = (rules.weapon_set + direction + count) % count;

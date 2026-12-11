@@ -194,6 +194,7 @@
 #include "platform/arena.h"
 #include "data/texture_pack.h"
 #include "engine/break.h"
+#include "engine/collide.h"
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/trigger.h"
@@ -1026,9 +1027,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (ResetMap_IsSoloArena()) {
         const auto& rules = nf::solo_arena::rules();
         using namespace nf::solo_arena;
-        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d grapple %d\n",
+        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d grapple %d team_id %d\n",
                      rules.score_limit, rules.player_health, rules.bot_count(), rules.professional,
-                     rules.location_damage, rules.weapon_set, rules.grapple);
+                     rules.location_damage, rules.weapon_set, rules.grapple, rules.team_id);
         const auto& match = round();
         std::fprintf(f, "arena spawn mode %d points %d player %d\n",
                      int(rules.spawn_mode), spawn_point_count(), match.spawn_index[kHuman]);
@@ -1851,6 +1852,40 @@ std::array<float, 16> view_projection(const MATRIX& cam, float fov_deg, float as
     std::array<float, 16> out;
     std::memcpy(out.data(), &m, sizeof(out));
     return out;
+}
+
+// A posição usa a projeção desenhada (incluindo a luneta e a proporção da janela).
+void draw_team_ids(nf::ui::DrawList& hud, const nf::ui::Canvas& canvas, const FrameParams& frame, const _VECTOR& eye) {
+    using namespace nf::solo_arena;
+    using namespace nf::ui;
+    const obj_tag* player = live_agent(kHuman);
+    if (player == nullptr) return;
+
+    constexpr TextStyle style{Face::Sans, 27.0f, 700};
+    const auto& m = frame.view_proj;
+    for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+        obj_tag* bot = live_agent(slot);
+        if (bot == nullptr) continue;
+        _VECTOR head{};
+        NDrone2_GetHeadPosOld(bot, &head, nullptr);
+        const float z = head.x * m[3] + head.y * m[7] + head.z * m[11] + m[15];
+        if (!(z > frame.z_near && z < 100.0f)) continue;
+        const float x = (head.x * m[0] + head.y * m[4] + head.z * m[8] + m[12]) / z;
+        const float y = (head.x * m[1] + head.y * m[5] + head.z * m[9] + m[13]) / z;
+        if (!(std::abs(x) < 1.0f && std::abs(y) < 1.0f)) continue;
+        if (!Collide_LineOfSight(&head, &eye, bot->cel, bot, player, 0x623)) continue;
+
+        const std::wstring name = nf::ui::widen(agent_name(slot));
+        const float cx = canvas_x(canvas, (x + 1.0f) * 0.5f * float(canvas.win_w));
+        const float cy = canvas_y(canvas, (1.0f - y) * 0.5f * float(canvas.win_h));
+        const float half_width = estimate_width(name, style) * 0.5f + 14.0f;
+        const Rect label{cx - half_width, cy - 54.0f, cx + half_width, cy - 18.0f};
+        if (label.x0 < canvas.left || label.x1 > canvas.right || label.y0 < canvas.top) continue;
+        const Team team = round().teams[slot];
+        const Color color = rgb(team == Team::MI6 ? 0x214d9f : team == Team::Phoenix ? 0x992637 : 0x244c48, 0.94f);
+        hud.fill(label, color, 4.0f);
+        hud.text(label, name, style, rgb(0xffffff), Align::Centre);
+    }
 }
 
 // Só do port (--renderer d3d9ff): visão e projeção separadas, como a função fixa do Direct3D 9 (e o RTX Remix) as
@@ -3094,6 +3129,13 @@ int nf_app_main(int argc, wchar_t** argv) {
                 float keep = 1.0f - fresh;
                 if (keep > 0.0f) keep = nf::fm::pow(keep, std::max(0.0f, dt * 60.0f));
                 renderer.screen_blur(keep);
+                if (modern.available() && !menu_open && scene_cam == nullptr && nf::solo_arena::active() &&
+                    !nf::solo_arena::finished() && nf::solo_arena::rules().team_id) {
+                    const auto canvas = nf::ui::make_canvas(renderer.width(), renderer.height());
+                    nf::ui::DrawList ids;
+                    draw_team_ids(ids, canvas, frame, {shown.m[12], shown.m[13], shown.m[14], 1.0f});
+                    if (!ids.cmds.empty()) renderer.draw_modern(ids, canvas);
+                }
                 // Só do PC: numa janela mais larga que 4:3, uma luneta do HUD (as panes 6, 11, 17, 18 e 19, que no PS2 cobrem
                 // a tela inteira, aqui a área 4:3 em peças) ganha faixas pretas dos lados: com o zoom agora desenhado, o mundo
                 // aproximado apareceria fora dela. Fora de uma cena com câmera.
