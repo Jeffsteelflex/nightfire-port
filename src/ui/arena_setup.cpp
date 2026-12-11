@@ -16,6 +16,7 @@ using solo_arena::kTopAgentScenario;
 using solo_arena::kUplinkScenario;
 using solo_arena::kDemolitionScenario;
 using solo_arena::kProtectionScenario;
+using solo_arena::kGoldenEyeScenario;
 using solo_arena::kIndustrialEspionageScenario;
 using solo_arena::kUplinkScoreLimit;
 using solo_arena::kHillScoreLimit;
@@ -156,7 +157,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                                     (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
                                      entry.id == kTopAgentScenario || entry.id == kUplinkScenario ||
                                      entry.id == kIndustrialEspionageScenario || entry.id == kDemolitionScenario ||
-                                     entry.id == kProtectionScenario ||
+                                     entry.id == kProtectionScenario || entry.id == kGoldenEyeScenario ||
                                      is_hill_scenario(entry.id));
             const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
@@ -248,6 +249,7 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
                                 rules.uplink_game() ? PcText::ArenaUplinkRule :
                                 rules.espionage_game() ? PcText::ArenaEspionageRule :
                                 rules.assault_game() ? PcText::ArenaAssaultRule :
+                                rules.goldeneye_game() ? PcText::ArenaGoldenEyeRule :
                                 rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
             const PcText limit = rules.assault_game() ? PcText::ArenaRoundsToWin : PcText::ArenaScoreLimit;
             return {{text(limit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)}, duration};
@@ -326,7 +328,8 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
         case Scenario: {
             const auto score_limit = [](uint32_t scenario) {
                 if (scenario == kUplinkScenario) return kUplinkScoreLimit;
-                if (scenario == kDemolitionScenario || scenario == kProtectionScenario) return solo_arena::kObjectiveScoreLimit;
+                if (scenario == kDemolitionScenario || scenario == kProtectionScenario ||
+                    scenario == kGoldenEyeScenario) return solo_arena::kObjectiveScoreLimit;
                 return is_hill_scenario(scenario) ? kHillScoreLimit : solo_arena::kScoreLimit;
             };
             if (score_limit(setup_.rules.scenario) != score_limit(row.id)) {

@@ -278,6 +278,7 @@ add_library(nf_engine STATIC
     src/engine/arena_bots.cpp
     src/engine/arena_objective.cpp
     src/engine/arena_assault.cpp
+    src/engine/arena_goldeneye.cpp
     src/engine/arena_flags.cpp
     src/engine/arena_espionage.cpp
     src/engine/arena_hill.cpp

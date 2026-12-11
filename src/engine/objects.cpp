@@ -19,6 +19,7 @@
 #include "engine/arena_flags.h"
 #include "engine/arena_assault.h"
 #include "engine/arena_espionage.h"
+#include "engine/arena_goldeneye.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/gunimp.h"
@@ -190,6 +191,8 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
                     }
                 } else if (rules.assault_game()) {
                     nf::solo_arena::assault::register_target(level->params[0], level->params[2], &pos, &rot, glist);
+                } else if (rules.goldeneye_game()) {
+                    nf::solo_arena::goldeneye::register_key(level->params[0], &pos, &rot, glist);
                 } else if (rules.espionage_game()) {
                     nf::solo_arena::espionage::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
                 }

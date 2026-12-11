@@ -25,6 +25,7 @@ constexpr float kUplinkPointTicks = 5.0f * 60.0f;
 constexpr uint32_t kTopAgentScenario = 0x10;
 constexpr uint32_t kDemolitionScenario = 0x20000040;
 constexpr uint32_t kProtectionScenario = 0x20000080;
+constexpr uint32_t kGoldenEyeScenario = 0x20000200;
 constexpr int kObjectiveScoreLimit = 10;
 constexpr int kAssaultMinutes = 10;
 constexpr uint32_t kIndustrialEspionageScenario = 0x20000100;
@@ -95,11 +96,12 @@ struct Rules {
     bool uplink_game() const { return scenario == kUplinkScenario; }
     bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
     Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
+    bool goldeneye_game() const { return scenario == kGoldenEyeScenario; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const {
         return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario ||
-               capture_the_flag() || uplink_game() || espionage_game() || assault_game();
+               capture_the_flag() || uplink_game() || espionage_game() || assault_game() || goldeneye_game();
     }
     Team team_of(int slot) const;
 };
@@ -151,6 +153,7 @@ struct Round {
     bool uplink_game() const { return scenario == kUplinkScenario; }
     bool assault_game() const { return scenario == kDemolitionScenario || scenario == kProtectionScenario; }
     Team defenders() const { return scenario == kDemolitionScenario ? Team::Phoenix : Team::MI6; }
+    bool goldeneye_game() const { return scenario == kGoldenEyeScenario; }
     bool espionage_game() const { return scenario == kIndustrialEspionageScenario; }
     bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
@@ -171,6 +174,7 @@ struct Round {
     void add_hill_time(unsigned occupants, float ticks);
     void add_uplink_time(const std::array<int, kUplinkDishCount>& holders, float ticks);
     void resolve_assault(Team winner, int actor = kNoAgent);
+    void score_strike(Team team, const std::array<int, 2>& carriers);
     unsigned advance(float ticks);
 
 private:
@@ -193,5 +197,6 @@ const Round& round();
 bool finished();
 bool can_damage(const obj_tag* victim, const obj_tag* attacker);
 void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker);
+void kill_agent(int slot, int attacker);
 
 }  // namespace nf::solo_arena

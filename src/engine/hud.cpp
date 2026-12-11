@@ -1554,7 +1554,7 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     if (obj != nullptr && (obj->type == 2 || obj->type == 0x11)) return;
     P32<sprite>* sprites = pane->sprites;
     sprite* score = sprites[0];
-    obj_tag* me = rd<P32<obj_tag>>(MPGame, uint32_t(b->player) * 0x30 + 0x1c);
+    obj_tag* me = ResetMap_IsSoloArena() ? obj : rd<P32<obj_tag>>(MPGame, uint32_t(b->player) * 0x30 + 0x1c).get();
     sprite* icon_a = sprites[1];
     sprite* icon_b = sprites[2];
     sprite* icon_c = sprites[6];

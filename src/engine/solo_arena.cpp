@@ -2,6 +2,7 @@
 
 #include "engine/arena_assault.h"
 #include "engine/arena_bots.h"
+#include "engine/arena_goldeneye.h"
 
 #include <algorithm>
 #include <bit>
@@ -81,7 +82,7 @@ int Round::lives_left(int slot) const { return std::max(0, life_limit - deaths[s
 
 int Round::standing_score(int slot) const {
     if (top_agent()) return lives_left(slot);
-    if (capture_the_flag() || espionage_game() || assault_game()) return captures[slot];
+    if (capture_the_flag() || espionage_game() || assault_game() || goldeneye_game()) return captures[slot];
     if (hill_game()) return hill_points[slot];
     if (uplink_game()) return int(uplink_ticks[slot] / kUplinkPointTicks);
     return score[slot];
@@ -145,7 +146,7 @@ bool Round::eliminate(int victim, int killer) {
         if (enemy) ++score[killer];
         const int points = enemy ? 1 : -1;
         if (hill_game()) hill_points[killer] += points;
-        if (team_game() && !capture_the_flag() && !uplink_game() && !espionage_game() && !assault_game()) {
+        if (team_game() && !capture_the_flag() && !uplink_game() && !espionage_game() && !assault_game() && !goldeneye_game()) {
             team_scores[int(teams[killer])] += points;
         }
     }
@@ -194,6 +195,16 @@ void Round::resolve_assault(Team winner, int actor) {
     ++team_scores[int(winner)];
     check_score();
     if (!finished()) round_break_ticks_ = 120.0f;
+}
+
+void Round::score_strike(Team team, const std::array<int, 2>& carriers) {
+    if (!goldeneye_game() || finished() || team == Team::None) return;
+    for (int i = 0; i < int(carriers.size()); ++i) {
+        const int slot = carriers[i];
+        if (participates(slot) && teams[slot] == team && (i == 0 || slot != carriers[0])) ++captures[slot];
+    }
+    ++team_scores[int(team)];
+    check_score();
 }
 
 unsigned Round::advance(float ticks) {
@@ -341,7 +352,8 @@ void record_death(int victim) {
     killers[victim] = kNoAgent;
     if (!eliminated) return;
     obj_tag* agent = victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot];
-    if (match.espionage_game()) espionage::drop_disc(victim, agent);
+    if (match.goldeneye_game()) goldeneye::on_death(victim);
+    else if (match.espionage_game()) espionage::drop_disc(victim, agent);
     else if (match.capture_the_flag()) ctf::drop_carried_flag(victim, agent);
     if (victim == kHuman) return;
     char* message = Txt_GetStringFromHeap(0);
@@ -447,7 +459,33 @@ void credit_lethal_hit(const obj_tag* victim, const obj_tag* attacker) {
     const int slot = agent_slot(victim);
     if (slot != kNoAgent) killers[slot] = agent_slot(attacker);
 }
+
+void kill_agent(int slot, int attacker) {
+    obj_tag* obj = live_agent(slot);
+    if (obj == nullptr) return;
+    killers[slot] = attacker;
+    if (slot == kHuman) {
+        Player_SetHealth(bloke_of(obj), 0.0f);
+        Player_CheckForDeath(obj, obj->type);
+    } else {
+        auto* drone = static_cast<Drone_tag*>(obj->data);
+        drone->health = 0.0f;
+        Drone_SM_SetState(&drone->sm, 0xf2, 0);
+        record_death(slot);
+    }
+}
 }  // namespace nf::solo_arena
+
+uint32_t MP_ObjTeamHasGEObj(obj_tag* obj, uint32_t half) {
+    using namespace nf::solo_arena;
+    if (ResetMap_IsSoloArena()) {
+        const int slot = agent_slot(obj);
+        return round().goldeneye_game() && round().participates(slot) && half < 2 &&
+               goldeneye::team_holds(round().teams[slot], int(half));
+    }
+    pending_call("MP_ObjTeamHasGEObj");
+    return 0;
+}
 
 void MP_ApplyDamage(obj_tag* obj, float damage, obj_tag* from) {
     if (obj == nf::solo_arena::assault::target()) nf::solo_arena::assault::apply_damage(obj, damage, from);
@@ -459,6 +497,7 @@ void MP_Init() {
     match.begin(match_rules);
     spawn_count = 0;
     assault::reset();
+    goldeneye::reset();
     ctf::reset();
     espionage::reset();
     bots::reset();
@@ -507,6 +546,7 @@ void MP_Start() {
         if (match_rules.bots[i].enabled) match.respawn[i + kFirstBot] = FRAME_RATE_MUL;
     }
     if (match.assault_game()) assault::start_round();
+    else if (match.goldeneye_game()) goldeneye::start();
     else if (match.espionage_game()) espionage::start();
 }
 
@@ -524,6 +564,7 @@ void MP_Update() {
         }
     }
     if (match.assault_game()) assault::update(match, FRAME_RATE_MUL);
+    else if (match.goldeneye_game()) goldeneye::update(match, FRAME_RATE_MUL);
     else if (match.capture_the_flag()) ctf::update(match, FRAME_RATE_MUL);
     else if (match.espionage_game()) espionage::update(match, FRAME_RATE_MUL);
     else if (match.hill_game()) hill::update(match, FRAME_RATE_MUL);
@@ -652,6 +693,16 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
     }
     if (rules().assault_game() && assault::target() != nullptr) {
         contacts[count++] = {assault::target()->sphere, uplink::colour(round().defenders()), 3};
+    }
+    if (rules().goldeneye_game()) {
+        for (int half = 0; half < 2; ++half) {
+            const obj_tag* key = goldeneye::key_object(half);
+            const int holder = goldeneye::carrier(half);
+            if (key != nullptr && (holder == kNoAgent || holder != agent_slot(observer))) {
+                const Team team = holder == kNoAgent ? Team::None : round().teams[holder];
+                contacts[count++] = {key->pos, uplink::colour(team), uint16_t(4 + half)};
+            }
+        }
     }
     if (rules().espionage_game()) {
         constexpr uint16_t disc_icon = 6;

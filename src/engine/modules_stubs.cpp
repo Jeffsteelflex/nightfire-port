@@ -146,10 +146,6 @@ uint32_t MP_HasTeamFlag(obj_tag*, uint16_t) {
     pending_call("MP_HasTeamFlag");
     return 0;
 }
-uint32_t MP_ObjTeamHasGEObj(obj_tag*, uint32_t) {
-    pending_call("MP_ObjTeamHasGEObj");
-    return 0;
-}
 int32_t MP_getUplinkStatus(int16_t) {
     pending_call("MP_getUplinkStatus");
     return -1;

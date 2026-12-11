@@ -280,3 +280,19 @@ TEST(demolition_and_protection_score_rounds_and_restart_the_round_timer) {
         CHECK(match.finished() && match.winning_team() == offense);
     }
 }
+
+TEST(goldeneye_awards_one_team_point_per_strike_and_credits_both_carriers) {
+    Rules rules;
+    rules.scenario = kGoldenEyeScenario;
+    rules.score_limit = 2;
+    rules.bots[1].enabled = true;
+    Round match;
+    match.begin(rules);
+    CHECK(match.eliminate(kFirstBot, kHuman));
+    CHECK(match.team_scores[int(Team::MI6)] == 0);
+    match.score_strike(Team::MI6, {kHuman, kFirstBot + 1});
+    CHECK(match.team_scores[int(Team::MI6)] == 1);
+    CHECK(match.standing_score(kHuman) == 1 && match.standing_score(kFirstBot + 1) == 1);
+    match.score_strike(Team::MI6, {kHuman, kHuman});
+    CHECK(match.standing_score(kHuman) == 2 && match.winning_team() == Team::MI6);
+}

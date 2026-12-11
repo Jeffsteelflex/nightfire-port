@@ -9,6 +9,7 @@
 #include "engine/arena_flags.h"
 #include "engine/arena_assault.h"
 #include "engine/arena_espionage.h"
+#include "engine/arena_goldeneye.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/drone.h"
@@ -171,6 +172,14 @@ void record_death(int slot, int killer) {
 }
 
 obj_tag* choose_opponent(Drone_tag* drone, int slot) {
+    if (round().goldeneye_game()) {
+        for (int half = 0; half < 2; ++half) {
+            const int holder = goldeneye::carrier(half);
+            if (round().opponents(slot, holder)) {
+                if (obj_tag* carrier = live_agent(holder)) return carrier;
+            }
+        }
+    }
     const auto personality = settings(slot).personality;
     const obj_tag* guard = personality == BotPersonality::Guardian ? teammate(drone, slot) : nullptr;
     const int disc_carrier = rules().espionage_game() ? espionage::carrier() : kNoAgent;
@@ -216,6 +225,7 @@ obj_tag* objective(Drone_tag* drone, int slot) {
     const bool busy = fighting(drone, 7.0f + level(config.aggression));
     const bool berserker = config.personality == BotPersonality::Berserker;
     if (rules().assault_game()) return assault::bot_goal(slot, busy);
+    if (rules().goldeneye_game()) return goldeneye::bot_goal(slot, busy);
     if (rules().espionage_game()) return espionage::bot_goal(slot, busy || berserker);
     if (rules().uplink_game()) {
         return busy || berserker ? nullptr : uplink::bot_goal(slot, config.personality == BotPersonality::Guardian);

@@ -215,6 +215,7 @@
 #include "engine/arena_flags.h"
 #include "engine/arena_assault.h"
 #include "engine/arena_espionage.h"
+#include "engine/arena_goldeneye.h"
 #include "engine/arena_hill.h"
 #include "engine/arena_uplink.h"
 #include "engine/player_weapon.h"
@@ -1055,6 +1056,14 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                 std::fprintf(f, "arena assault round %d health %d defenders %d pos %.3f %.3f %.3f\n",
                              match.assault_round, assault::target_percent(), int(match.defenders()),
                              target->pos.x, target->pos.y, target->pos.z);
+            }
+        }
+        if (rules.goldeneye_game()) {
+            for (int half = 0; half < 2; ++half) {
+                if (const obj_tag* key = goldeneye::key_object(half)) {
+                    std::fprintf(f, "arena goldeneye half %d carrier %d pos %.3f %.3f %.3f\n",
+                                 half, goldeneye::carrier(half), key->pos.x, key->pos.y, key->pos.z);
+                }
             }
         }
         if (rules.espionage_game()) {
