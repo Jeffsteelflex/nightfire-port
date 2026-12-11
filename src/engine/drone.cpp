@@ -12,8 +12,7 @@
 
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
-#include "engine/arena_flags.h"
-#include "engine/arena_hill.h"
+#include "engine/arena_bots.h"
 
 #include <cmath>
 #include <cstring>
@@ -908,10 +907,8 @@ uint32_t NDrone2_PreDroneControl(DCVars_tag* dcv) {
 
 namespace {
 
-bool steer_to_arena_objective(DCVars_tag* dcv) {
+bool steer_arena_bot(DCVars_tag* dcv) {
     using namespace nf::solo_arena;
-    const auto& settings = rules();
-    if (!settings.capture_the_flag() && !settings.hill_game()) return false;
     const int slot = agent_slot(dcv->obj);
     if (slot < kFirstBot || live_agent(slot) == nullptr) return false;
 
@@ -921,15 +918,26 @@ bool steer_to_arena_objective(DCVars_tag* dcv) {
             break;
         default: return false;
     }
-    const bool in_combat = d->opponent != nullptr && d->opp_dist < 9.0f && d->seen_ticks > 0 && d->lost_ticks < 15;
-    obj_tag* target = settings.hill_game() ? hill::bot_goal(in_combat) : ctf::bot_goal(slot, in_combat);
+    if (bots::stunned(d)) {
+        d->firing = 0;
+        DroneAnim_CallAnim(0.0f, 0x21, 0, 0, 0, 0, dcv);
+        return true;
+    }
+    obj_tag* target = bots::objective(d, slot);
+    obj_tag* pickup = bots::pickup_goal(d, slot, target != nullptr);
+    const bool resupply = pickup != nullptr;
+    if (resupply) target = pickup;
     if (target == nullptr) return false;
 
     const float combat_arrival = d->route.arrive;
     d->route.arrive = 0.45f;
     const uint32_t route = NDrone2_MoveToObject(dcv, target, d->route.arrive, 1);
     d->route.arrive = combat_arrival;
-    if (route > kRouteArrived) return route == 10;  // The route requested a door-opening state.
+    if (route == 10) return true;  // The route requested a door-opening state.
+    if (route > kRouteArrived || (resupply && route == kRouteArrived)) {
+        if (resupply) bots::abandon_pickup(slot);
+        return false;
+    }
     if (route == kRouteArrived && Vec_SqDist2D(&target->pos, &d->goal_target.pos.pos) > 0.25f) {
         AINetwork_InvalidateRoute(&d->route);
     }
@@ -950,7 +958,7 @@ uint32_t NDrone2_ControlSTANDARD(DCVars_tag* dcv) {
     if (1.0f < d->alert) d->alert = 1.0f;
     if (d->alert_base < d->alert && d->alert < 1.0f) d->alert = d->alert - 1.0f / (FRAME_RATE * 50.0f);
     if (d->alert < d->alert_base) d->alert = d->alert_base;
-    if (!steer_to_arena_objective(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
+    if (!steer_arena_bot(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
     if (dcv->drone->sound != 0 && Sound_IsFinnished(dcv->drone->sound) != 0) dcv->drone->sound = 0;
     Drone_tag* dd = dcv->drone;
     if (dd->face_playing != 0) {

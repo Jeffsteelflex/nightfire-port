@@ -1,5 +1,7 @@
 #include "engine/solo_arena.h"
 
+#include "engine/arena_bots.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <limits>
@@ -211,7 +213,7 @@ void spawn_bot(int slot) {
         params.params[0] = 0x05000007;  // Bond, pele base incluída por todas as arenas
     }
     params.params[5] = 6;           // Attacker
-    params.params[9] = 2;           // Pistola do bot (Wolfram PP7)
+    params.params[9] = 2;           // Use the pistol stance until the bot's loadout is equipped.
     obj_tag*& arena_bot = arena_bots[index];
     arena_bot = Drone_Create(&spawn.pos, &spawn.rot, &params);
     if (arena_bot == nullptr) {
@@ -222,10 +224,12 @@ void spawn_bot(int slot) {
     NDrone2_PostLoad_Init(arena_bot);
     auto* drone = static_cast<Drone_tag*>(arena_bot->data);
     drone->health = drone->max_health = float(settings.health);
+    bots::spawn(drone, slot);
 }
 
 void record_death(int victim) {
     const bool eliminated = match.eliminate(victim, killers[victim]);
+    if (eliminated) bots::record_death(victim, killers[victim]);
     killers[victim] = kNoAgent;
     if (eliminated) ctf::drop_carried_flag(victim, victim == kHuman ? glb_players[kHuman] : arena_bots[victim - kFirstBot]);
     if (!eliminated || victim == kHuman) return;
@@ -338,6 +342,7 @@ void MP_Init() {
     match.score_limit = match_rules.score_limit;
     match.scenario = match_rules.scenario;
     ctf::reset();
+    bots::reset();
     hill::reset();
     bot_enabled = false;
     killers.fill(kNoAgent);

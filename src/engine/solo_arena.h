@@ -39,12 +39,20 @@ constexpr int kSpawnModeCount = 3;
 enum class MiniVehicles { Off, Tanks, Helicopters, Random };
 constexpr int kMiniVehicleModeCount = 4;
 
+enum class BotPersonality { Collector, Guardian, TeamPlayer, Judge, Berserker, Greedy, Vengeful, Assassin, Count };
+
 struct BotSettings {
     uint32_t skin = kBondSkin;
     uint32_t name_label = 0;
     int health = 100;
     bool enabled = false;
     bool teammate = false;
+    int move_speed = 2;
+    BotPersonality personality = BotPersonality::TeamPlayer;
+    int aggression = 2;
+    int accuracy = 2;
+    int reaction = 100;
+    int recovery = 100;
 };
 
 struct Rules {

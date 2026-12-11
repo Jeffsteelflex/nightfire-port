@@ -275,6 +275,7 @@ add_library(nf_engine STATIC
     src/engine/view.cpp
     src/engine/player.cpp
     src/engine/solo_arena.cpp
+    src/engine/arena_bots.cpp
     src/engine/arena_flags.cpp
     src/engine/arena_hill.cpp
     src/engine/player_weapon.cpp

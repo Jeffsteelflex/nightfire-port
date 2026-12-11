@@ -21,6 +21,15 @@ constexpr float kRowHeight = 66.0f;
 constexpr float kRowsTop = 202.0f;
 constexpr float kValueWidth = 204.0f;
 constexpr float kArrowWidth = 54.0f;
+constexpr std::array kSpeedLabels{PcText::ArenaVerySlow, PcText::ArenaSlow, PcText::ArenaNormal,
+                                  PcText::ArenaFast, PcText::ArenaVeryFast};
+constexpr std::array kAggressionLabels{PcText::ArenaPassive, PcText::ArenaCautious, PcText::ArenaNormal,
+                                       PcText::ArenaAggressive, PcText::ArenaRelentless};
+constexpr std::array kAccuracyLabels{PcText::ArenaPoorAim, PcText::ArenaFairAim, PcText::ArenaAverageAim,
+                                     PcText::ArenaGoodAim, PcText::ArenaExpertAim};
+constexpr std::array<PcText, size_t(solo_arena::BotPersonality::Count)> kPersonalityLabels{
+    PcText::ArenaCollector, PcText::ArenaGuardian, PcText::ArenaTeamPlayer, PcText::ArenaJudge, PcText::ArenaBerserker,
+    PcText::ArenaGreedy, PcText::ArenaVengeful, PcText::ArenaAssassin};
 constexpr std::array kHealth{50, 75, 100, 125, 150};
 constexpr std::array kScores{1, 3, 5, 10, 15, 20};
 constexpr std::array kHillScores{1, 3, 5, 10, 15, 20, 30, 50, 75, 100, 120};
@@ -150,9 +159,12 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             const auto& bot = rules.bots[bot_slot_];
             std::vector<Row> list{{text(PcText::ArenaPlaying), BotEnabled, toggle(bot.enabled)},
                     {text(PcText::ArenaHealth), BotHealth, std::to_wstring(bot.health)},
-                    {text(PcText::ArenaMoveSpeed), Locked, later}, {text(PcText::ArenaPersonality), Locked, later},
-                    {text(PcText::ArenaAggression), Locked, later}, {text(PcText::ArenaAccuracy), Locked, later},
-                    {text(PcText::ArenaReaction), Locked, later}, {text(PcText::ArenaRecovery), Locked, later}};
+                    {text(PcText::ArenaMoveSpeed), BotMoveSpeed, text(kSpeedLabels[bot.move_speed])},
+                    {text(PcText::ArenaPersonality), BotPersonality, text(kPersonalityLabels[size_t(bot.personality)])},
+                    {text(PcText::ArenaAggression), BotAggression, text(kAggressionLabels[bot.aggression])},
+                    {text(PcText::ArenaAccuracy), BotAccuracy, text(kAccuracyLabels[bot.accuracy])},
+                    {text(PcText::ArenaReaction), BotReaction, std::to_wstring(bot.reaction) + L"%"},
+                    {text(PcText::ArenaRecovery), BotRecovery, std::to_wstring(bot.recovery) + L"%"}};
             if (rules.team_game()) {
                 const Team team = rules.team_of(bot_slot_ + solo_arena::kFirstBot);
                 list.insert(list.begin() + 1, {text(PcText::ArenaBotTeam), BotTeam, widen(team_name(team))});
@@ -276,19 +288,26 @@ bool ArenaSetup::adjustable(Action action) { return action >= Action::PlayerHeal
 
 void ArenaSetup::adjust(Action action, int direction) {
     auto& rules = setup_.rules;
+    auto& bot = rules.bots[bot_slot_];
     switch (action) {
         case Action::PlayerHealth: rules.player_health = next_value(kHealth, rules.player_health, direction); break;
-        case Action::BotHealth: {
-            auto& bot = rules.bots[bot_slot_];
-            bot.health = next_value(kHealth, bot.health, direction);
+        case Action::BotHealth: bot.health = next_value(kHealth, bot.health, direction); break;
+        case Action::BotMoveSpeed: bot.move_speed = std::clamp(bot.move_speed + direction, 0, 4); break;
+        case Action::BotAggression: bot.aggression = std::clamp(bot.aggression + direction, 0, 4); break;
+        case Action::BotAccuracy: bot.accuracy = std::clamp(bot.accuracy + direction, 0, 4); break;
+        case Action::BotReaction: bot.reaction = std::clamp(bot.reaction + direction * 25, 25, 200); break;
+        case Action::BotRecovery: bot.recovery = std::clamp(bot.recovery + direction * 25, 25, 200); break;
+        case Action::BotPersonality: {
+            const int count = int(kPersonalityLabels.size());
+            bot.personality = solo_arena::BotPersonality((int(bot.personality) + direction + count) % count);
             break;
         }
         case Action::ScoreLimit:
             rules.score_limit = rules.hill_game() ? next_value(kHillScores, rules.score_limit, direction)
                                                   : next_value(kScores, rules.score_limit, direction);
             break;
-        case Action::BotEnabled: rules.bots[bot_slot_].enabled = !rules.bots[bot_slot_].enabled; break;
-        case Action::BotTeam: rules.bots[bot_slot_].teammate = !rules.bots[bot_slot_].teammate; break;
+        case Action::BotEnabled: bot.enabled = !bot.enabled; break;
+        case Action::BotTeam: bot.teammate = !bot.teammate; break;
         case Action::FriendlyFire: rules.friendly_fire = !rules.friendly_fire; break;
         case Action::Professional: rules.professional = !rules.professional; break;
         case Action::FixedGuns: rules.fixed_gun_emplacements = !rules.fixed_gun_emplacements; break;

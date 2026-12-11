@@ -49,6 +49,7 @@
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 
@@ -364,6 +365,9 @@ uint32_t DroneVision_SeekOpponentLOS(Drone_tag* drone) {
 // Ticks de linha de visão até o oponente ser visto: nas fases 02, 03, 05, 09 e 0a, 0 depois da primeira
 // vez ou com alerta total, senão (1 - alerta) x 0,3 x (200 - estatística 4 do tipo); nas outras, 10.
 uint32_t DroneFunc_ReactionTime(Drone_tag* drone) {
+    using namespace nf::solo_arena;
+    const int slot = agent_slot(drone->obj);
+    if (slot >= kFirstBot) return bots::reaction_ticks(slot);
     float t;
     switch (GameState.level_file) {
         case 0x7000002: case 0x7000003: case 0x7000005: case 0x7000009: case 0x700000a:
@@ -1246,19 +1250,14 @@ uint32_t find_opponent_bots(Drone_tag* drone) {
 // multijogador, o ramo dos bots.
 uint32_t NDrone2_FindOpponent(Drone_tag* drone) {
     if (bots_on()) return find_opponent_bots(drone);
-    if (nf::solo_arena::is_bot(drone->obj)) {
-        const int bot = nf::solo_arena::agent_slot(drone->obj);
-        obj_tag* nearest = nullptr;
-        float distance = std::numeric_limits<float>::infinity();
-        for (int slot = 0; slot < nf::solo_arena::kAgentCount; ++slot) {
-            obj_tag* other = nf::solo_arena::live_agent(slot);
-            if (other == nullptr || !nf::solo_arena::round().opponents(bot, slot)) continue;
-            const float candidate = Vec_SqDist3D(&other->pos, &drone->obj->pos);
-            if (candidate >= distance) continue;
-            nearest = other;
-            distance = candidate;
+    const int slot = nf::solo_arena::agent_slot(drone->obj);
+    if (slot >= nf::solo_arena::kFirstBot) {
+        obj_tag* target = nf::solo_arena::bots::choose_opponent(drone, slot);
+        if (target != drone->opponent) {
+            drone->seen_ticks = 0;
+            drone->sight_flags &= ~4u;
         }
-        NDrone2_SetOpponent(drone, nearest);
+        NDrone2_SetOpponent(drone, target);
         return 0;
     }
     NPCGLOBALS_tag* n = &NPCGlobals;

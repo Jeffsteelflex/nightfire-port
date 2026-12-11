@@ -59,6 +59,7 @@
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/drone_stubs.h"
 #include "engine/gameflow.h"
 #include "engine/gamestate.h"
@@ -142,10 +143,9 @@ bool out_of_action(obj_tag* obj) {
 void DroneWeap_HandleFiring(DCVars_tag* dcv) {
     Drone_tag* d = dcv->drone;
     d->fire_ready = 0;
-    if (nf::solo_arena::is_bot(dcv->obj) && d->clip == 0) {
-        d->firing = 0;
-        d->burst_over = 1;
-    }
+    using namespace nf::solo_arena;
+    const int slot = agent_slot(dcv->obj);
+    if (slot >= kFirstBot && !bots::prepare_weapon(d, slot)) return;
     if (d->firing == 0) {
         if (d->opponent == nullptr || bots_on()) return;
         aim_at_opponent(dcv->drone);
@@ -303,6 +303,8 @@ uint32_t DroneWeap_BurstDelay(Drone_tag* drone) {
 // é de mirar (Drone_AnimInfo kind 4; ou 2 sem script saindo); com a mira da animação (anim_flags
 // 0x1000), o cano tem de apontar para target_pos (20 graus, 30 no DTYPE 0xd) ou o personagem morreu.
 uint32_t DroneWeap_Ready2Fire(DCVars_tag* dcv) {
+    const int slot = nf::solo_arena::agent_slot(dcv->obj);
+    if (slot >= nf::solo_arena::kFirstBot && !nf::solo_arena::bots::can_fire(dcv->drone, slot)) return 0;
     Drone_tag* d = dcv->drone;
     obj_tag* opp = d->opponent;
     obj_tag* me = dcv->obj;
@@ -345,6 +347,9 @@ uint32_t DroneWeap_Ready2Fire(DCVars_tag* dcv) {
 void DroneWeap_FireWeapon(DCVars_tag* dcv) {
     Drone_tag* d = dcv->drone;
     obj_tag* obj = dcv->obj;
+    using namespace nf::solo_arena;
+    const int slot = agent_slot(obj);
+    if (slot >= kFirstBot && !bots::can_fire(d, slot)) return;
     if (d->type == 0x1e) {
         if (BOTWEAP_AmmoInGun(d, bot_weapon(d)) < 1) return;
         if (d->opponent != nullptr && BOTWEAP_tooCloseForWeapon(d, bot_weapon(d), d->opp_dist) != 0) return;
@@ -406,7 +411,8 @@ void DroneWeap_FireWeapon(DCVars_tag* dcv) {
     d->last_shot = GameState.frame;
     d->lost_sight = 0;
     if (!bots_on()) Bullet_init_casing(obj);
-    d->clip = uint16_t(d->clip - 1);
+    if (slot >= kFirstBot) bots::spend_round(d, slot);
+    else d->clip = uint16_t(d->clip - 1);
     if (dcv->drone->type == 0x1e) BOTWEAP_decrRounds(d, 1);
     if (sound != 0x5ef) {
         const uint32_t pitch = Rand_Rand(500) - 0xfau;  // convertido como sem sinal, como no original
@@ -424,31 +430,37 @@ void DroneWeap_FireWeapon(DCVars_tag* dcv) {
 void DroneWeap_DoBulletAccuracy(DCVars_tag* dcv) {
     Drone_tag* d = dcv->drone;
     if (d->opponent == nullptr) return;
-    const DroneFiringSettings& f = DroneFiring;
-    float chance = 100.0f - float(int32_t(d->stats[0])) * 5.0f;
-    if (d->opp_dist < f.too_close_distance) chance = chance * f.too_close_accuracy;
-    if (d->target_started != 0) chance = chance * f.target_first_moved_accuracy;
-    if (d->target_stopped != 0 && GameState.level_file - 0x700000cu < 2 && d->subclass == 0x13) {
-        chance = chance * f.target_first_stopped_accuracy;
-    }
-    if (d->target_moving != 0) chance = chance * f.target_moving_accuracy;
-    const uint32_t difficulty = GameState.difficulty;
-    if (difficulty == 1) {
-        chance = chance * f.accuracy_easy;
-    } else if (difficulty == 3 || difficulty == 4) {
-        chance = chance * f.accuracy_hard;
+    const int slot = nf::solo_arena::agent_slot(dcv->obj);
+    bool hit;
+    if (slot >= nf::solo_arena::kFirstBot) {
+        hit = Rand_FRand(100.0f) < nf::solo_arena::bots::accuracy(slot, d->opp_dist, d->target_moving != 0);
     } else {
-        chance = chance * f.accuracy_normal;
+        const DroneFiringSettings& f = DroneFiring;
+        float chance = 100.0f - float(int32_t(d->stats[0])) * 5.0f;
+        if (d->opp_dist < f.too_close_distance) chance = chance * f.too_close_accuracy;
+        if (d->target_started != 0) chance = chance * f.target_first_moved_accuracy;
+        if (d->target_stopped != 0 && GameState.level_file - 0x700000cu < 2 && d->subclass == 0x13) {
+            chance = chance * f.target_first_stopped_accuracy;
+        }
+        if (d->target_moving != 0) chance = chance * f.target_moving_accuracy;
+        const uint32_t difficulty = GameState.difficulty;
+        if (difficulty == 1) {
+            chance = chance * f.accuracy_easy;
+        } else if (difficulty == 3 || difficulty == 4) {
+            chance = chance * f.accuracy_hard;
+        } else {
+            chance = chance * f.accuracy_normal;
+        }
+        if (d->opp_dist < f.too_close_distance) chance = chance * f.too_close_accuracy;
+        hit = Rand_FRand(100.0f) < chance;
+        const float dist = d->opp_dist;
+        if (f.too_close_distance <= dist) {
+            const uint32_t need = fptoui(f.new_sighting_time_to_hit * FRAME_RATE);
+            if (d->seen_ticks < need) hit = false;
+            if (d->lost_sight != 0) hit = false;
+        }
+        if (dist < 3.0f) hit = true;
     }
-    if (d->opp_dist < f.too_close_distance) chance = chance * f.too_close_accuracy;
-    bool hit = Rand_FRand(100.0f) < chance;
-    const float dist = d->opp_dist;
-    if (f.too_close_distance <= dist) {
-        const uint32_t need = fptoui(f.new_sighting_time_to_hit * FRAME_RATE);
-        if (d->seen_ticks < need) hit = false;
-        if (d->lost_sight != 0) hit = false;
-    }
-    if (dist < 3.0f) hit = true;
     if (hit) {
         d->aim_error = {0.0f, 0.0f, 0.0f, 0.0f};
         return;

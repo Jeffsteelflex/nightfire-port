@@ -243,3 +243,34 @@ TEST(arena_setup_turns_on_both_hill_modes_and_uses_a_hill_score_limit) {
         CHECK(launch.rules.team_game() == teams && launch.rules.score_limit == kHillScoreLimit);
     }
 }
+
+TEST(arena_setup_applies_bot_traits_to_the_selected_slot) {
+    using nf::key::Down, nf::key::Escape, nf::key::Left, nf::key::Return, nf::key::Right, nf::key::Up;
+    using nf::solo_arena::BotPersonality;
+    SetupInput ui;
+    for (int i = 0; i < 4; ++i) ui.press(Return);
+    ui.press(Down);
+    ui.press(Return);  // Match options
+    ui.press(Down);
+    ui.press(Return);  // AI bots
+    ui.press(Return);  // Bot 1 character
+    ui.press(Return);  // Bot 1 settings
+    CHECK(ui.setup.page() == ArenaSetup::Page::BotSettings);
+    for (int i = 0; i < 7; ++i) {
+        ui.press(Down);
+        if (i != 0) ui.press(i == 4 ? Left : Right);
+    }
+    for (int i = 0; i < 3; ++i) ui.press(Escape);
+    ui.press(Up);
+    const auto launch = ui.press(Return);
+    CHECK(launch.level == 0x07000024);
+    const auto& bot = launch.rules.bots[0];
+    CHECK(bot.move_speed == 3);
+    CHECK(bot.personality == BotPersonality::Judge);
+    CHECK(bot.aggression == 3);
+    CHECK(bot.accuracy == 1);
+    CHECK(bot.reaction == 125);
+    CHECK(bot.recovery == 125);
+    CHECK(launch.rules.bots[1].personality == BotPersonality::TeamPlayer);
+    CHECK(launch.rules.bots[1].move_speed == 2);
+}

@@ -6,9 +6,9 @@ From the main menu, select **Multiplayer**, confirm **1 player**, pick a map, se
 
 Skyrail, Fort Knox, Snow Blind, Phoenix Base, Atlantis, Missile Silo, and Sub Pen support up to four bots. Ravine opens for solo exploration because the disc has no bot navigation graph for that map. To explore any other map alone, turn off all bot slots and choose **Explore arena**.
 
-- **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Return to **Match options** and choose **Start match**. Bot personalities, movement speed, and other behavior settings are planned.
+- **AI bots**. Open a bot slot, choose from the 29 characters on the disc, set **Playing** to **Yes**, and adjust health if you want. Set its movement speed, personality, aggression, accuracy, reaction time, and recovery rate in **Bot settings**. Return to **Match options** and choose **Start match**.
 - **Game rules**. Set the score limit. Arena and Team Arena score eliminations. Capture the Flag scores captures. The hill scenarios score time in the hill and eliminations.
-- **Player modifiers**. Choose from 11 weapon presets and toggle professional mode or location damage. Weapon sets control the player's starting weapon and the map's weapon slots. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns.
+- **Player modifiers**. Choose from 11 weapon presets and toggle professional mode or location damage. Weapon sets control starting weapons and the map's weapon slots. Bots start with the first weapon they can use from the set and can collect weapons, ammo, and armor during play. **Random** draws five distinct weapons at the start of each round and uses that set through all respawns.
 - **Environment**. Choose **Random** (the default), **Near**, or **Far** under **Respawn**. Players and bots use the map's spawn positions and facing directions when entering or respawning. **Near** favors the spawn closest to a living opponent. **Far** favors the spawn whose closest living opponent is farthest away. With no living opponent, the game picks a point at random.
 - **Fixed Gun Emplacements**. Turn this on to add mounted guns where the map has placements. Approach a gun and press Action to mount it. Aim and fire with your normal controls, then press Action to dismount.
 - **Explosive Scenery**. Turn this on to add the map's destructible props, including explosive barrels.
@@ -21,6 +21,12 @@ The radar rotates with your view and shows a grey dot for each living opponent w
 During or after a round, press **Esc** to open the pause menu. Choose **Restart Mission** to start a fresh round with the same match settings, or **Quit Mission** to return to the main menu. Press **Enter** on the action and confirm **Yes**. Both actions work with the player alive or dead.
 
 Other scenarios, human character selection beyond Bond, split-screen, and online play are planned.
+
+## Bot behavior
+
+Team Player bots pursue the flag or hill when a nearby fight allows it. Guardians follow and defend teammates, including flag carriers. Judges favor the highest scorer, Assassins favor wounded opponents, and Vengeful bots remember the last opponent that eliminated them. Berserkers favor nearby fights. Collectors look for supplies, and Greedy bots will pursue pickups farther away and under more pressure.
+
+Bots choose weapons based on distance, damage, rate of fire, and remaining ammunition. They carry spare ammo, take time to reload, and look for a pickup if they run out. Aggression affects firing bursts and how close a fight must be to interrupt an objective. Accuracy affects shot placement, reaction time controls the delay before a bot can fire on a target, and recovery rate controls the duration of stuns.
 
 ## Team Arena
 
@@ -85,7 +91,7 @@ The stationary-opponent milestone verified spawns on all eight arenas. In Atlant
 
 ### 2. Give the opponent basic bot behavior
 
-The armed opponent uses the campaign character controller with each supported arena’s navigation graph and a P2K pistol. Both participants use the multiplayer damage rules and score on credited eliminations. Either side can win at three points. Scripted checks verified a ten-node route around cover, a Bond win with the starter pistol, and a player win using the debug launcher loadout. Restart reset a completed round and Quit returned to the main menu. The disc loaded 224 navigation nodes in Atlantis and zero in Ravine. On all seven supported arenas, a scripted check observed the bot fire, score an elimination, and the player respawn. A separate check verified movement in Ravine’s solo exploration session.
+The first armed opponent used the campaign character controller with each supported arena’s navigation graph and a P2K pistol. Both participants use the multiplayer damage rules and score on credited eliminations. Either side can win at three points. Scripted checks verified a ten-node route around cover, a Bond win with the starter pistol, and a player win using the debug launcher loadout. Restart reset a completed round and Quit returned to the main menu. The disc loaded 224 navigation nodes in Atlantis and zero in Ravine. On all seven supported arenas, a scripted check observed the bot fire, score an elimination, and the player respawn. A separate check verified movement in Ravine’s solo exploration session.
 
 1. Validate the arena's navigation data and collision with a simple route and a blocked route. Reuse the existing [navigation](../src/engine/ainetwork.h) and [combat helpers](../src/engine/drone_combat.cpp) where they fit. Choose the bot representation after verifying that it can receive damage, get kill credit, and follow a route.
 2. Start with one weapon and a small set of behaviors. The bot locates the human, moves along a valid route, aims, and fires when it has line of sight. Update the bot on simulation ticks and use the same scoring and respawn path as the stationary opponent.

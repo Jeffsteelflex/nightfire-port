@@ -38,6 +38,7 @@
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/trigger.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
@@ -318,6 +319,16 @@ void Pickup_Update(obj_tag* obj) {
             return;
         }
     }
+    if (ResetMap_IsSoloArena() && !nf::solo_arena::finished()) {
+        using namespace nf::solo_arena;
+        for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+            obj_tag* bot = live_agent(slot);
+            if (bot == nullptr || !bots::wants_pickup(slot, *p) || !(Vec_SqDist3D(&obj->sphere, &bot->pos) < reach)) continue;
+            if (!Collide_LineOfSight(&bot->sphere, &obj->sphere, bot->cel, obj, nullptr, 0x721)) continue;
+            Pickup_Handler(obj, p, bot);
+            return;
+        }
+    }
     if (mp_u32(0x184) != 0) {
         for (uint16_t i = 0; i < 4; ++i) {
             obj_tag* bot;
@@ -350,7 +361,11 @@ void Pickup_Update(obj_tag* obj) {
 // no multijogador), o canal de switch, o som e o destino do item (some, reaparece ou fica).
 void Pickup_Handler(obj_tag* obj, PICKUPINFO* info, obj_tag* by) {
     if (by->type == 2) {
-        if (!bot_takes(info, by)) return;
+        if (nf::solo_arena::is_bot(by)) {
+            if (!nf::solo_arena::bots::take_pickup(by, *info)) return;
+        } else if (!bot_takes(info, by)) {
+            return;
+        }
     } else {
         BLData* b = bloke_of(by);
         const int8_t player = b->player;

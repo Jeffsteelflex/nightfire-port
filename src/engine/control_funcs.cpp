@@ -15,6 +15,7 @@
 #include "engine/explode.h"
 #include "engine/object.h"
 #include "engine/pickup.h"
+#include "engine/arena_bots.h"
 #include "engine/player.h"
 #include "engine/player_traverse.h"
 #include "engine/script.h"
@@ -100,7 +101,7 @@ const CONTROLFUNCS_tag control_funcs[kControlFuncCount] = {
     {nullptr, nullptr, nullptr},  // 0x2c
     {nullptr, nullptr, nullptr},  // 0x2d
     {Leaf_Update, nullptr, nullptr},  // 0x2e
-    {Pickup_Update, nullptr, nullptr},  // 0x2f
+    {Pickup_Update, nullptr, nf::solo_arena::bots::pickup_removed},  // 0x2f
     {DroneSpawner_Control, nullptr, DroneSpawner_Delete},  // 0x30
     {LeafGen_Update, nullptr, nullptr},  // 0x31
     {Emitter_Update, nullptr, Emitter_Kill},  // 0x32

@@ -36,6 +36,7 @@
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/drone_stubs.h"
 #include "engine/effect.h"
 #include "engine/gameflow.h"
@@ -366,6 +367,10 @@ void NDrone2_DealWithObjHit(obj_tag* obj, Drone_tag* d, HITDATA_tag* hit) {
     ++d->hits_taken;
     d->attacker = b->from;
     const bool was_alive = d->health > 0.0f;
+    if ((msg == 7 || msg == 0x19) && nf::solo_arena::is_bot(obj)) {
+        nf::solo_arena::bots::stun(obj);
+        return;
+    }
     Drone_Message(obj, msg, ptr_data(hit), 0);
     if (was_alive && d->health <= 0.0f) nf::solo_arena::credit_lethal_hit(obj, b->from);
 }
@@ -383,9 +388,11 @@ void NDrone2_HitDamage(DCVars_tag* dcv, float damage, int32_t location, int32_t 
         return;
     }
     Drone_tag* d = dcv->drone;
-    if (nf::solo_arena::is_bot(dcv->obj)) {
+    const int slot = nf::solo_arena::agent_slot(dcv->obj);
+    if (slot >= nf::solo_arena::kFirstBot) {
         if (nf::solo_arena::finished()) return;
         damage = Player_MultiplayerDamage(damage, static_cast<int16_t>(location));
+        damage = nf::solo_arena::bots::absorb_damage(slot, damage);
         d->health = std::max(0.0f, d->health - damage);
         d->last_damage = damage;
         if (d->health > 0.0f) NDrone2_PainTalk(dcv);
