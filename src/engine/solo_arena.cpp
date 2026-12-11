@@ -6,6 +6,7 @@
 
 #include "engine/anim.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_hill.h"
 #include "engine/build.h"
 #include "engine/drone.h"
 #include "engine/game.h"
@@ -48,6 +49,11 @@ bool Round::opponents(int first, int second) const {
 }
 
 Team Round::winning_team() const {
+    if (hill_game()) {
+        if (team_scores[0] == team_scores[1]) return Team::None;
+        const int leader = team_scores[0] > team_scores[1] ? 0 : 1;
+        return team_scores[leader] >= score_limit ? Team(leader) : Team::None;
+    }
     for (int side = 0; side < int(team_scores.size()); ++side) {
         if (team_scores[side] >= score_limit) return Team(side);
     }
@@ -56,6 +62,11 @@ Team Round::winning_team() const {
 
 int Round::winner() const {
     if (team_game()) return kNoAgent;
+    if (hill_game()) {
+        const auto leader = std::max_element(hill_points.begin(), hill_points.end());
+        if (*leader < score_limit || std::count(hill_points.begin(), hill_points.end(), *leader) != 1) return kNoAgent;
+        return int(leader - hill_points.begin());
+    }
     const auto winner = std::find_if(score.begin(), score.end(), [&](int value) { return value >= score_limit; });
     return winner != score.end() ? int(winner - score.begin()) : kNoAgent;
 }
@@ -66,7 +77,9 @@ bool Round::eliminate(int victim, int killer) {
     if (unsigned(killer) < kAgentCount) {
         const bool enemy = opponents(killer, victim);
         if (enemy) ++score[killer];
-        if (team_game() && !capture_the_flag) team_scores[int(teams[killer])] += enemy ? 1 : -1;
+        const int points = enemy ? 1 : -1;
+        if (hill_game()) hill_points[killer] += points;
+        if (team_game() && !capture_the_flag()) team_scores[int(teams[killer])] += points;
     }
     if (finished()) {
         respawn.fill(0.0f);
@@ -77,10 +90,23 @@ bool Round::eliminate(int victim, int killer) {
 }
 
 bool Round::capture(int carrier) {
-    if (!capture_the_flag || finished() || unsigned(carrier) >= kAgentCount || teams[carrier] == Team::None) return false;
+    if (!capture_the_flag() || finished() || unsigned(carrier) >= kAgentCount || teams[carrier] == Team::None) return false;
     ++team_scores[int(teams[carrier])];
     if (finished()) respawn.fill(0.0f);
     return true;
+}
+
+void Round::add_hill_time(unsigned occupants, float ticks) {
+    if (!hill_game() || !(ticks > 0.0f) || finished()) return;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        if ((occupants & (1u << slot)) == 0 || respawn[slot] > 0.0f) continue;
+        hill_ticks[slot] += ticks;
+        const int points = int(hill_ticks[slot] / kHillPointTicks);
+        hill_ticks[slot] -= float(points) * kHillPointTicks;
+        hill_points[slot] += points;
+        if (team_game()) team_scores[int(teams[slot])] += points;
+    }
+    if (finished()) respawn.fill(0.0f);
 }
 
 unsigned Round::advance(float ticks) {
@@ -310,8 +336,9 @@ void MP_Init() {
     match = {};
     spawn_count = 0;
     match.score_limit = match_rules.score_limit;
-    match.capture_the_flag = match_rules.capture_the_flag();
+    match.scenario = match_rules.scenario;
     ctf::reset();
+    hill::reset();
     bot_enabled = false;
     killers.fill(kNoAgent);
     arena_bots.fill(nullptr);
@@ -368,6 +395,7 @@ void MP_Update() {
         }
     }
     ctf::update(match, FRAME_RATE_MUL);
+    hill::update(match, FRAME_RATE_MUL);
     const unsigned due = match.advance(FRAME_RATE_MUL);
     if ((due & (1u << kHuman)) != 0) respawn_player();
     for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
@@ -400,8 +428,14 @@ char* MP_GetPlayerScore(uint16_t player) {
     if (player != kHuman) return nullptr;
     char* numbers = Txt_GetStringFromHeap(0);
     if (numbers != nullptr) {
-        const char* format = round().team_game() ? "%d\n%d" : "\n%d\n%d";
-        std::snprintf(numbers, kStringHeapSize, format, round().score[player], round().deaths[player]);
+        const Round& match = round();
+        if (match.hill_game() && !match.team_game()) {
+            std::snprintf(numbers, kStringHeapSize, "%d\n%d\n%d", match.hill_points[player],
+                          match.score[player], match.deaths[player]);
+        } else {
+            const char* format = match.team_game() ? "%d\n%d" : "\n%d\n%d";
+            std::snprintf(numbers, kStringHeapSize, format, match.score[player], match.deaths[player]);
+        }
     }
     return numbers;
 }
@@ -451,6 +485,10 @@ uint32_t MP_GetRadarObjects(obj_tag* observer, RADAROBJ** list) {
                 contacts[count++] = {flag->pos, team == Team::Phoenix ? 0xd22d35ffu : 0x2d61d2ffu, flag_icon};
             }
         }
+    }
+    if (const obj_tag* zone = hill::marker(); rules().hill_game() && zone != nullptr) {
+        constexpr uint16_t hill_icon = 3;
+        contacts[count++] = {zone->pos, 0xe5bc65ffu, hill_icon};
     }
     *list = contacts.data();
     return count;

@@ -12,6 +12,8 @@ namespace {
 using solo_arena::kArenaScenario;
 using solo_arena::kCaptureTheFlagScenario;
 using solo_arena::kTeamArenaScenario;
+using solo_arena::kHillScoreLimit;
+using solo_arena::is_hill_scenario;
 using solo_arena::Team;
 using solo_arena::team_name;
 constexpr int kVisibleRows = 8;
@@ -21,6 +23,7 @@ constexpr float kValueWidth = 204.0f;
 constexpr float kArrowWidth = 54.0f;
 constexpr std::array kHealth{50, 75, 100, 125, 150};
 constexpr std::array kScores{1, 3, 5, 10, 15, 20};
+constexpr std::array kHillScores{1, 3, 5, 10, 15, 20, 30, 50, 75, 100, 120};
 constexpr std::array<PcText, solo_arena::kMiniVehicleModeCount> kMiniVehicleLabels{
     PcText::Off, PcText::ArenaTanks, PcText::ArenaHelicopters, PcText::ArenaRandomVehicles};
 
@@ -80,13 +83,14 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
     const auto choices = [&](const std::vector<Entry>& entries, Action action, uint32_t allowed) {
         std::vector<Row> list;
         for (const Entry& entry : entries) {
-            const bool team_scenario = action == Scenario &&
-                                       (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario);
-            const bool enabled = team_scenario ? !ravine :
+            const bool needs_bots = action == Scenario &&
+                                    (entry.id == kTeamArenaScenario || entry.id == kCaptureTheFlagScenario ||
+                                     is_hill_scenario(entry.id));
+            const bool enabled = needs_bots ? !ravine :
                                  action == Map || (action == BotCharacter ? entry.skin != 0 : entry.id == allowed);
             list.push_back({entry.title, enabled ? action : Locked,
-                            enabled ? L"" : (team_scenario ? text(PcText::ArenaUnavailable) : later),
-                            team_scenario && ravine ? text(PcText::ArenaNoBots) : entry.description, entry.image, entry.id});
+                            enabled ? L"" : (needs_bots ? text(PcText::ArenaUnavailable) : later),
+                            needs_bots && ravine ? text(PcText::ArenaNoBots) : entry.description, entry.image, entry.id});
         }
         return list;
     };
@@ -118,11 +122,12 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Options: {
             const int count = rules.bot_count();
             const auto bot_count = std::to_wstring(count) + L" / " + std::to_wstring(solo_arena::kMaxBots);
-            const bool waiting_for_opponent = rules.team_game() && !rules.has_opposing_bot();
+            const bool waiting_for_opponent = rules.team_game() ? !rules.has_opposing_bot() : rules.hill_game() && count == 0;
+            const PcText missing_opponent = rules.team_game() ? PcText::ArenaNeedsOpponent : PcText::ArenaNeedsBot;
             const PcText launch = ravine || (!rules.team_game() && count == 0) ? PcText::ArenaExplore : PcText::ArenaStart;
             return {{text(launch), waiting_for_opponent ? Locked : Start,
                      waiting_for_opponent ? text(PcText::ArenaUnavailable) : L"",
-                     waiting_for_opponent ? text(PcText::ArenaNeedsOpponent) : L""},
+                     waiting_for_opponent ? text(missing_opponent) : L""},
                     {text(PcText::ArenaBots), ravine ? Locked : Bots, ravine ? L"" : bot_count,
                      ravine ? text(PcText::ArenaNoBots) : L""},
                     {text(PcText::ArenaRules), ravine ? Locked : Rules,
@@ -154,10 +159,12 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
             }
             return list;
         }
-        case Page::Rules:
-            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit),
-                     text(rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule)},
+        case Page::Rules: {
+            const PcText help = rules.hill_game() ? PcText::ArenaHillRule :
+                                rules.capture_the_flag() ? PcText::ArenaCaptureRule : PcText::ArenaFinishRule;
+            return {{text(PcText::ArenaScoreLimit), ScoreLimit, std::to_wstring(rules.score_limit), text(help)},
                     {text(PcText::ArenaDuration), Locked, later}, {text(PcText::ArenaLives), Locked, later}};
+        }
         case Page::PlayerMods: {
             Row weapon_set{text(PcText::ArenaWeaponSet), Locked, later};
             if (!weapon_sets_.empty()) {
@@ -225,6 +232,9 @@ solo_arena::Launch ArenaSetup::choose(const Row& row) {
             break;
         }
         case Scenario:
+            if (setup_.rules.hill_game() != is_hill_scenario(row.id)) {
+                setup_.rules.score_limit = is_hill_scenario(row.id) ? kHillScoreLimit : solo_arena::kScoreLimit;
+            }
             setup_.rules.scenario = row.id;
             if (setup_.rules.team_game()) {
                 go(Page::Team, setup_.rules.player_team == Team::MI6 ? 0 : 1);
@@ -273,7 +283,10 @@ void ArenaSetup::adjust(Action action, int direction) {
             bot.health = next_value(kHealth, bot.health, direction);
             break;
         }
-        case Action::ScoreLimit: rules.score_limit = next_value(kScores, rules.score_limit, direction); break;
+        case Action::ScoreLimit:
+            rules.score_limit = rules.hill_game() ? next_value(kHillScores, rules.score_limit, direction)
+                                                  : next_value(kScores, rules.score_limit, direction);
+            break;
         case Action::BotEnabled: rules.bots[bot_slot_].enabled = !rules.bots[bot_slot_].enabled; break;
         case Action::BotTeam: rules.bots[bot_slot_].teammate = !rules.bots[bot_slot_].teammate; break;
         case Action::FriendlyFire: rules.friendly_fire = !rules.friendly_fire; break;

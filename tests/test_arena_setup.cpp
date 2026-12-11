@@ -15,7 +15,9 @@ struct SetupInput {
     SetupInput() {
         input.keys = keys;
         setup.open({{0x07000024, L"Skyrail", {}}, {nf::solo_arena::kRavine, L"Ravine", {}}},
-                   {{0, L"Quick Game", {}}, {1, L"Arena", {}}, {0x20000002, L"Team Arena", {}}, {0x20000004, L"Capture the Flag", {}}},
+                   {{0, L"Quick Game", {}}, {1, L"Arena", {}}, {0x20000002, L"Team Arena", {}}, {0x20000004, L"Capture the Flag", {}},
+                    {nf::solo_arena::kKingOfTheHillScenario, L"King of the Hill", {}},
+                    {nf::solo_arena::kTeamKingOfTheHillScenario, L"Team King of the Hill", {}}},
                    {{0, L"Bond", {}, 0, nf::solo_arena::kBondSkin}, {1, L"Drake", {}, 0, 0x50000a5, 0x21b}},
                    {{0, L"Normal", {}}, {1, L"Pistols", {}}, {2, L"Random", {}}},
                    {{{0, L"Near", {}}, {1, L"Far", {}}, {2, L"Random", {}}}});
@@ -220,4 +222,24 @@ TEST(arena_setup_launches_capture_the_flag_with_team_options) {
     const auto launch = ui.press(Return);
     CHECK(launch.level == 0x07000024 && launch.rules.capture_the_flag());
     CHECK(launch.rules.team_of(kHuman) == Team::MI6 && launch.rules.team_of(kFirstBot) == Team::Phoenix);
+}
+
+TEST(arena_setup_turns_on_both_hill_modes_and_uses_a_hill_score_limit) {
+    using namespace nf::key;
+    using namespace nf::solo_arena;
+    for (const bool teams : {false, true}) {
+        SetupInput ui;
+        ui.press(Return);
+        ui.press(Return);
+        for (int row = 0; row < (teams ? 4 : 3); ++row) ui.press(Down);
+        ui.press(Return);
+        CHECK(ui.setup.page() == (teams ? ArenaSetup::Page::Team : ArenaSetup::Page::Character));
+        if (teams) ui.press(Return);
+        ui.press(Return);
+        ui.press(Down);
+        ui.press(Return);
+        const auto launch = ui.press(Return);
+        CHECK(launch.level == 0x07000024 && launch.rules.hill_game());
+        CHECK(launch.rules.team_game() == teams && launch.rules.score_limit == kHillScoreLimit);
+    }
 }

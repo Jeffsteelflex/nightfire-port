@@ -1532,7 +1532,8 @@ void HUD_CreateMPScorePane(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* crea
     s[0]->x = int16_t(s[0]->x + 0x18);
     s[0]->y = int16_t(s[0]->y - 3);
     const bool teams = ResetMap_IsSoloArena() ? nf::solo_arena::round().team_game() : mp_u32(0x18c) != 0;
-    if (!teams && mp_u32(0x190) == 0 && game != 0x400) {
+    const bool hill_score = ResetMap_IsSoloArena() && nf::solo_arena::rules().hill_game();
+    if (!teams && !hill_score && mp_u32(0x190) == 0 && game != 0x400) {
         s[3]->priority = -1;
         FuckOffSprite3 = 1;
         s[3]->y = int16_t(s[3]->y - 0x11);

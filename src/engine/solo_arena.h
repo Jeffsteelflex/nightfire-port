@@ -16,6 +16,14 @@ constexpr int kNoAgent = -1;
 constexpr uint32_t kArenaScenario = 1;
 constexpr uint32_t kTeamArenaScenario = 0x20000002;
 constexpr uint32_t kCaptureTheFlagScenario = 0x20000004;
+constexpr uint32_t kKingOfTheHillScenario = 0x40000800;
+constexpr uint32_t kTeamKingOfTheHillScenario = 0x60001000;
+constexpr int kHillScoreLimit = 10;
+constexpr float kHillPointTicks = 5.0f * 60.0f;
+
+constexpr bool is_hill_scenario(uint32_t scenario) {
+    return scenario == kKingOfTheHillScenario || scenario == kTeamKingOfTheHillScenario;
+}
 constexpr uint32_t kBondSkin = 0x05000089;
 constexpr int kScoreLimit = 3;
 constexpr float kRespawnTicks = 180.0f;
@@ -59,7 +67,10 @@ struct Rules {
     int bot_count() const;
     bool has_opposing_bot() const;
     bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
-    bool team_game() const { return scenario == kTeamArenaScenario || capture_the_flag(); }
+    bool hill_game() const { return is_hill_scenario(scenario); }
+    bool team_game() const {
+        return scenario == kTeamArenaScenario || scenario == kTeamKingOfTheHillScenario || capture_the_flag();
+    }
     Team team_of(int slot) const;
 };
 
@@ -84,8 +95,12 @@ struct Round {
 
     std::array<Team, kAgentCount> teams{Team::None, Team::None, Team::None, Team::None, Team::None};
     std::array<int, 2> team_scores{};
-    bool capture_the_flag = false;
+    uint32_t scenario = kArenaScenario;
+    std::array<int, kAgentCount> hill_points{};
+    std::array<float, kAgentCount> hill_ticks{};
 
+    bool capture_the_flag() const { return scenario == kCaptureTheFlagScenario; }
+    bool hill_game() const { return is_hill_scenario(scenario); }
     bool team_game() const { return teams[kHuman] != Team::None; }
     bool opponents(int first, int second) const;
     int winner() const;
@@ -93,6 +108,7 @@ struct Round {
     bool finished() const { return team_game() ? winning_team() != Team::None : winner() != kNoAgent; }
     bool eliminate(int victim, int killer);
     bool capture(int carrier);
+    void add_hill_time(unsigned occupants, float ticks);
     unsigned advance(float ticks);
 };
 

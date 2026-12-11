@@ -13,6 +13,7 @@
 #include "engine/drone.h"
 #include "engine/solo_arena.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_hill.h"
 
 #include <cmath>
 #include <cstring>
@@ -905,6 +906,41 @@ uint32_t NDrone2_PreDroneControl(DCVars_tag* dcv) {
     return 1;
 }
 
+namespace {
+
+bool steer_to_arena_objective(DCVars_tag* dcv) {
+    using namespace nf::solo_arena;
+    const auto& settings = rules();
+    if (!settings.capture_the_flag() && !settings.hill_game()) return false;
+    const int slot = agent_slot(dcv->obj);
+    if (slot < kFirstBot || live_agent(slot) == nullptr) return false;
+
+    Drone_tag* d = dcv->drone;
+    switch (d->sm.state) {
+        case 0x58: case 0x5a: case 0x5c: case 0x5e: case 0x5f: case 0x60: case 0x68: case 0x70:
+            break;
+        default: return false;
+    }
+    const bool in_combat = d->opponent != nullptr && d->opp_dist < 9.0f && d->seen_ticks > 0 && d->lost_ticks < 15;
+    obj_tag* target = settings.hill_game() ? hill::bot_goal(in_combat) : ctf::bot_goal(slot, in_combat);
+    if (target == nullptr) return false;
+
+    const float combat_arrival = d->route.arrive;
+    d->route.arrive = 0.45f;
+    const uint32_t route = NDrone2_MoveToObject(dcv, target, d->route.arrive, 1);
+    d->route.arrive = combat_arrival;
+    if (route > kRouteArrived) return route == 10;  // The route requested a door-opening state.
+    if (route == kRouteArrived && Vec_SqDist2D(&target->pos, &d->goal_target.pos.pos) > 0.25f) {
+        AINetwork_InvalidateRoute(&d->route);
+    }
+    NDrone2_SeenAndAttacking(dcv);
+    d->firing = 0;
+    DroneAnim_CallAnim(0.0f, route == kRouteArrived ? 0x21 : 0x1e, 0, 0, 0, 0, dcv);
+    return true;
+}
+
+}  // namespace
+
 // [decomp] 0x001490f0 NDrone2_ControlSTANDARD
 // O controle padrão: alerta, tick da máquina de estados (mensagem 3), fala e rosto, oponente, olhar,
 // bafo no frio, movimento, colisão, tiro, portas e explosivos.
@@ -914,7 +950,7 @@ uint32_t NDrone2_ControlSTANDARD(DCVars_tag* dcv) {
     if (1.0f < d->alert) d->alert = 1.0f;
     if (d->alert_base < d->alert && d->alert < 1.0f) d->alert = d->alert - 1.0f / (FRAME_RATE * 50.0f);
     if (d->alert < d->alert_base) d->alert = d->alert_base;
-    if (!nf::solo_arena::ctf::steer_bot(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
+    if (!steer_to_arena_objective(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
     if (dcv->drone->sound != 0 && Sound_IsFinnished(dcv->drone->sound) != 0) dcv->drone->sound = 0;
     Drone_tag* dd = dcv->drone;
     if (dd->face_playing != 0) {

@@ -17,6 +17,7 @@
 #include "engine/drone.h"
 #include "engine/emitter.h"
 #include "engine/arena_flags.h"
+#include "engine/arena_hill.h"
 #include "engine/gunimp.h"
 #include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
@@ -60,8 +61,6 @@ bool show_objective_placeholder(uint32_t marker, uint32_t scenario) {
             return scenario == 0x60000008;
         case 4:  // terminal de espionagem
             return scenario == 0x20000100;
-        case 9:  // zona King of the Hill
-            return scenario == 0x40000800 || scenario == 0x60001000;
         default:
             return false;
     }
@@ -193,6 +192,8 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
                 const auto& rules = nf::solo_arena::rules();
                 if (rules.capture_the_flag()) {
                     nf::solo_arena::ctf::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
+                } else if (rules.hill_game()) {
+                    if (level->params[0] == 9) nf::solo_arena::hill::register_marker(&pos, &rot, glist);
                 } else if (show_objective_placeholder(level->params[0], rules.scenario)) {
                     pending("MP_RegisterMPObject");
                 }

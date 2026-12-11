@@ -86,7 +86,7 @@ TEST(capture_the_flag_uses_captures_to_win_and_keeps_personal_kills) {
     Rules rules;
     rules.scenario = kCaptureTheFlagScenario;
     Round match;
-    match.capture_the_flag = rules.capture_the_flag();
+    match.scenario = rules.scenario;
     match.score_limit = 2;
     for (int i = 0; i < kAgentCount; ++i) match.teams[i] = rules.team_of(i);
     CHECK(!match.capture(kNoAgent));
@@ -100,4 +100,40 @@ TEST(capture_the_flag_uses_captures_to_win_and_keeps_personal_kills) {
     CHECK(match.winning_team() == Team::MI6);
     CHECK(match.team_scores[int(Team::Phoenix)] == 1 && match.score[kHuman] == 1);
     CHECK(!match.capture(kFirstBot) && match.advance(kRespawnTicks) == 0);
+}
+
+TEST(king_of_the_hill_preserves_partial_time_and_counts_simultaneous_occupants) {
+    Round match;
+    match.scenario = kKingOfTheHillScenario;
+    match.score_limit = 2;
+    constexpr unsigned human = 1u << kHuman;
+    constexpr unsigned bot = 1u << kFirstBot;
+    match.add_hill_time(human | bot, kHillPointTicks - 1.0f);
+    CHECK(match.hill_points[kHuman] == 0 && match.hill_points[kFirstBot] == 0);
+    match.add_hill_time(0, kHillPointTicks);
+    match.add_hill_time(human | bot, 1.0f);
+    CHECK(match.hill_points[kHuman] == 1 && match.hill_points[kFirstBot] == 1);
+    CHECK(match.score[kHuman] == 0 && match.score[kFirstBot] == 0);
+    CHECK(match.eliminate(kHuman, kFirstBot));
+    CHECK(match.winner() == kFirstBot && match.score[kFirstBot] == 1);
+    CHECK(match.advance(kRespawnTicks) == 0);
+}
+
+TEST(team_king_of_the_hill_combines_teammate_points_and_plays_through_a_tie) {
+    Rules rules;
+    rules.scenario = kTeamKingOfTheHillScenario;
+    rules.bots[2].enabled = true;
+    Round match;
+    match.scenario = rules.scenario;
+    match.score_limit = 2;
+    for (int slot = 0; slot < kAgentCount; ++slot) match.teams[slot] = rules.team_of(slot);
+    constexpr int ally = kFirstBot + 1;
+    constexpr int enemy = kFirstBot;
+    constexpr unsigned all_sides = (1u << kHuman) | (1u << ally) | (1u << enemy) | (1u << (kFirstBot + 2));
+    match.add_hill_time(all_sides, kHillPointTicks);
+    CHECK(match.team_scores[int(Team::MI6)] == 2 && match.team_scores[int(Team::Phoenix)] == 2);
+    CHECK(!match.finished());
+    CHECK(match.eliminate(ally, kHuman));
+    CHECK(match.hill_points[kHuman] == 0 && match.score[kHuman] == 0 && match.deaths[ally] == 1);
+    CHECK(match.winning_team() == Team::Phoenix);
 }
