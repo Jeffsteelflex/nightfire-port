@@ -93,7 +93,10 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     ui.press(nf::key::Right);
     CHECK(ui.setup.describe().ends_with("spawn_mode 0"));
     ui.press(nf::key::Right);
-    ui.press(nf::key::Down);
+    for (int row = 0; row < 4; ++row) {
+        ui.press(nf::key::Down);
+        ui.press(nf::key::Right);
+    }
     ui.press(nf::key::Right);
     ui.press(nf::key::Escape);
     for (int row = 0; row < 4; ++row) ui.press(nf::key::Up);
@@ -101,7 +104,9 @@ TEST(arena_setup_opens_playable_flow_and_launches_selected_rules) {
     CHECK(launch.level == 0x07000024 && launch.rules.bots[0].enabled && launch.rules.bots[0].health == 75);
     CHECK(launch.rules.score_limit == 5 && launch.rules.player_health == 125);
     CHECK(launch.rules.weapon_set == 1 && launch.rules.spawn_mode == nf::solo_arena::SpawnMode::Far);
+    CHECK(launch.rules.fixed_gun_emplacements && launch.rules.explosive_scenery);
     CHECK(!launch.rules.grapple);
+    CHECK(launch.rules.mini_vehicles == nf::solo_arena::MiniVehicles::Helicopters);
     CHECK(!ui.setup.active());
 }
 

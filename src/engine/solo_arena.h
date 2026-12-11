@@ -27,6 +27,9 @@ const char* team_name(Team team);
 enum class SpawnMode { Near, Far, Random };
 constexpr int kSpawnModeCount = 3;
 
+enum class MiniVehicles { Off, Tanks, Helicopters, Random };
+constexpr int kMiniVehicleModeCount = 4;
+
 struct BotSettings {
     uint32_t skin = kBondSkin;
     uint32_t name_label = 0;
@@ -42,7 +45,10 @@ struct Rules {
     std::array<BotSettings, kMaxBots> bots{{{.enabled = true}, {.teammate = true}, {}, {.teammate = true}}};
     bool professional = false;
     bool location_damage = true;
+    bool fixed_gun_emplacements = false;
+    bool explosive_scenery = false;
     bool grapple = true;
+    MiniVehicles mini_vehicles = MiniVehicles::Off;
     int weapon_set = 0;
     SpawnMode spawn_mode = SpawnMode::Random;
 

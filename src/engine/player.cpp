@@ -42,6 +42,7 @@
 #include "engine/hud.h"
 #include "engine/input.h"
 #include "engine/modules.h"
+#include "engine/mini_vehicle.h"
 #include "engine/object.h"
 #include "engine/parsemap.h"
 #include "engine/pickup.h"
@@ -2133,6 +2134,7 @@ uint8_t Player_Activate(obj_tag* obj, BLData* b) {
             return 1;
         }
     }
+    if (ResetMap_IsSoloArena() && Car_TryActivate(obj)) return 1;
     _VECTOR head, dir;
     Player_GetHeadPos(&head, obj, nullptr);
     Mat_GetDir(&dir, &glb_viewer[b->player]->camera);
@@ -2331,19 +2333,12 @@ void Player_PositionCamera(obj_tag* obj, void*) {
             View_SetDrawInOtherViewsOnly(b->ride, uint32_t(index));
             Mat_Copy(&b->ride->matrix, &v->camera);
             return;
-        case 0xd: {
+        case 0xd:
             if (b->ride == nullptr) return;
             View_SetDrawInAllViews(obj);
             View_SetDrawInNoViews(b->gun);
-            View_SetDrawInOtherViewsOnly(b->ride, uint32_t(index));
-            _VECTOR up;
-            Mat_GetUp(&up, &b->ride->matrix);
-            Mat_Copy(&b->ride->matrix, &v->camera);
-            const float k = b->ride->glist == hashtable_hashcode_to_celglist(0x2000194) ? 0.1f
-                                                                                        : std::fabs(b->ride->glist->sphere.w * 3.0f);
-            matrix_row3(v->camera) = madd3(matrix_row3(b->ride->matrix), up, k);
+            Car_PositionCamera(b->ride, v);
             break;
-        }
         case 0xf: {
             if (b->ride == nullptr) return;
             uint8_t* zip = static_cast<uint8_t*>(b->ride->data);

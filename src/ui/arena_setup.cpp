@@ -20,6 +20,8 @@ constexpr float kValueWidth = 204.0f;
 constexpr float kArrowWidth = 54.0f;
 constexpr std::array kHealth{50, 75, 100, 125, 150};
 constexpr std::array kScores{1, 3, 5, 10, 15, 20};
+constexpr std::array<PcText, solo_arena::kMiniVehicleModeCount> kMiniVehicleLabels{
+    PcText::Off, PcText::ArenaTanks, PcText::ArenaHelicopters, PcText::ArenaRandomVehicles};
 
 std::wstring text(PcText label) { return widen(PcText_Utf8(label, PcText_Language())); }
 std::wstring toggle(bool on) { return text(on ? PcText::On : PcText::Off); }
@@ -168,8 +170,13 @@ std::vector<ArenaSetup::Row> ArenaSetup::rows() const {
         case Page::Environment: {
             const Entry& choice = respawn_choices_[int(rules.spawn_mode)];
             return {{text(PcText::ArenaRespawn), Respawn, choice.title, choice.description},
+                    {text(PcText::ArenaFixedGuns), FixedGuns, toggle(rules.fixed_gun_emplacements),
+                     text(PcText::ArenaFixedGunsHelp)},
+                    {text(PcText::ArenaExplosiveScenery), ExplosiveScenery, toggle(rules.explosive_scenery),
+                     text(PcText::ArenaExplosiveSceneryHelp)},
                     {text(PcText::ArenaGrapple), Grapple, toggle(rules.grapple), text(PcText::ArenaGrappleHelp)},
-                    {text(PcText::ArenaFixedGuns), Locked, later}};
+                    {text(PcText::ArenaMiniVehicles), MiniVehicles, text(kMiniVehicleLabels[int(rules.mini_vehicles)]),
+                     text(PcText::ArenaMiniVehiclesHelp)}};
         }
     }
     return {};
@@ -266,6 +273,13 @@ void ArenaSetup::adjust(Action action, int direction) {
         case Action::BotTeam: rules.bots[bot_slot_].teammate = !rules.bots[bot_slot_].teammate; break;
         case Action::FriendlyFire: rules.friendly_fire = !rules.friendly_fire; break;
         case Action::Professional: rules.professional = !rules.professional; break;
+        case Action::FixedGuns: rules.fixed_gun_emplacements = !rules.fixed_gun_emplacements; break;
+        case Action::ExplosiveScenery: rules.explosive_scenery = !rules.explosive_scenery; break;
+        case Action::MiniVehicles: {
+            const int count = solo_arena::kMiniVehicleModeCount;
+            rules.mini_vehicles = solo_arena::MiniVehicles((int(rules.mini_vehicles) + direction + count) % count);
+            break;
+        }
         case Action::Grapple: rules.grapple = !rules.grapple; break;
         case Action::LocationDamage: rules.location_damage = !rules.location_damage; break;
         case Action::WeaponSet: {

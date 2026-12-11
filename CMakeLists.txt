@@ -287,6 +287,7 @@ add_library(nf_engine STATIC
     src/engine/weather.cpp
     src/engine/scenery.cpp
     src/engine/gunimp.cpp
+    src/engine/mini_vehicle.cpp
     src/engine/space_station.cpp
     src/engine/turret.cpp
     src/engine/copter.cpp

@@ -10,6 +10,7 @@
 #include "engine/lights.h"
 #include "engine/emitter.h"
 #include "engine/gunimp.h"
+#include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
 #include "engine/explode.h"
 #include "engine/object.h"
@@ -35,9 +36,6 @@
 namespace {
 void BodyGlow_Update(obj_tag*) { pending_call("BodyGlow_Update"); }
 void Bubble_Update(obj_tag*) { pending_call("Bubble_Update"); }
-void Car_CollisionHandler(obj_tag*) { pending_call("Car_CollisionHandler"); }
-void Car_Delete(obj_tag*) { pending_call("Car_Delete"); }
-void Car_Update(obj_tag*) { pending_call("Car_Update"); }
 void Corona_Update(obj_tag*) { pending_call("Corona_Update"); }
 void Creature_Delete(obj_tag*) { pending_call("Creature_Delete"); }
 void Creature_Update(obj_tag*) { pending_call("Creature_Update"); }

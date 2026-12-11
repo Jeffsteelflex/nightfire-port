@@ -19,6 +19,7 @@ enum : uint32_t {
     kActJump = 7,         // triângulo
     kActCrouch = 8,       // X
     kActFire = 9,         // R1
+    kActFireMode = 12,    // alterna o modo de tiro ou dispara foguetes do miniveículo
     kActUse = 14,         // quadrado ou R2: usar (Player_Activate) ou recarregar
     kActAimMode = 19,     // L1
     kActMenuStart = 25,   // jogador 0: Start ou X

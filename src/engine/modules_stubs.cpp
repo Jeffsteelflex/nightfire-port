@@ -44,7 +44,6 @@ void Boot_GetPTPData(uint8_t** data, uint32_t* size) {
     *data = nullptr;
     *size = 0;
 }
-NF_STUB(Car_Deactivate, (obj_tag*))
 NF_STUB(MP_setLoadingSkins, ())
 
 
@@ -63,9 +62,7 @@ bool MP_IsTarget(obj_tag*) {
     pending_call("MP_IsTarget");
     return false;
 }
-NF_STUB(Car_PlayerHasDied, (obj_tag*))
 NF_STUB(MP_ReSpawn, (obj_tag*, int16_t))
-NF_STUB(Car_Activate, (obj_tag*, obj_tag*))
 NF_STUB(Camera_Orbit, (viewer_tag*, void*))
 NF_STUB(camera_track_XZ_pos_behind, (_VECTOR*, _VECTOR*, viewer_tag*, float, float))
 NF_STUB(camera_track_Y_pos, (obj_tag*, viewer_tag*, float, float))

@@ -23,6 +23,7 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/spline.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
@@ -358,7 +359,11 @@ void Drone_BrokenObject(obj_tag*, HITDATA_tag* hit) {
 // lod da entidade ou a entidade seguinte (nenhum se o objeto tem a flag 0x10); os parâmetros vão para
 // DESTROY_tag (unsigned para float onde o original converte assim).
 obj_tag* Destroy_Create(_VECTOR* pos, _VECTOR* rot, level_tag* level, celglist_tag* glist, celglist_tag* next_glist) {
-    if (mp_word(0x180) != 0 && mp_word(0x1d4) == 0) return nullptr;
+    if (ResetMap_IsSoloArena()) {
+        if (!nf::solo_arena::rules().explosive_scenery) return nullptr;
+    } else if (mp_word(0x180) != 0 && mp_word(0x1d4) == 0) {
+        return nullptr;
+    }
     obj_tag* obj = control_create_object(0x18, pos, rot, nullptr);
     if (obj == nullptr) return nullptr;
     obj->type = 0x21;

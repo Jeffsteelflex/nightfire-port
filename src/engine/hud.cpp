@@ -15,6 +15,8 @@
 
 #include "engine/hud.h"
 
+#include "engine/mini_vehicle.h"
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -438,12 +440,18 @@ void HUD_UpdateAmmoPane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     if (obj->unknown_f6 == 0xb) {
         obj_tag* ride = b->ride;
         if (ride == nullptr) return;
-        const uint8_t* data = ride->glist == hashtable_hashcode_to_celglist(0x2000194)
-                                  ? static_cast<const uint8_t*>(ride->data)
-                                  : static_cast<const uint8_t*>(ride->owner->data);
-        if (char* t = text_of(count_spr)) std::snprintf(t, kStringSize, "%d", int32_t(rd<uint16_t>(data, 0x110)));
+        CarAmmo ammo{};
+        if (Car_IsMiniVehicle(ride)) {
+            ammo = Car_GetAmmo(ride);
+        } else {
+            const obj_tag* body = ride->glist == hashtable_hashcode_to_celglist(0x2000194) ? ride : nf::raw(ride->owner);
+            if (body == nullptr) return;
+            const auto* data = static_cast<const uint8_t*>(body->data);
+            ammo = {rd<uint16_t>(data, 0x110), int(rd<float>(data, 0x104))};
+        }
+        if (char* t = text_of(count_spr)) std::snprintf(t, kStringSize, "%d", ammo.rockets);
         Sprite_SetText(count_spr, text_of(count_spr), 0);
-        if (char* t = text_of(mode_spr)) std::snprintf(t, kStringSize, "%d", int32_t(rd<float>(data, 0x104)));
+        if (char* t = text_of(mode_spr)) std::snprintf(t, kStringSize, "%d", ammo.heat);
         Sprite_SetText(mode_spr, text_of(mode_spr), 0);
         name_spr->priority = -1;
         mode_spr->priority = 0x1c;

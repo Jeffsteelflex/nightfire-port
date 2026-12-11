@@ -17,6 +17,7 @@
 #include "engine/drone.h"
 #include "engine/emitter.h"
 #include "engine/gunimp.h"
+#include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
 #include "engine/pickup.h"
 #include "engine/player.h"
@@ -272,7 +273,11 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             break;
         case 0xd8: if (main_map) RB_Create(&pos, &rot, glist, level); break;
         case 0xd9: if (main_map) SP_CreateScriptPlayer(&pos, &rot, level, nullptr, nullptr, nullptr); break;
-        case 0xda: if (main_map) pending("Car_Create"); break;
+        case 0xda:
+            if (!main_map) break;
+            if (ResetMap_IsSoloArena()) Car_Create(&pos, &rot, glist);
+            else if (!multiplayer()) pending("Car_Create");
+            break;
         case 0xdb: if (main_map) Door_Create(&pos, &rot, level, glist); break;
         case 0xdc: if (main_map) Trigger_Create(&pos, &rot, level, glist); break;
         case 0xde: Searchlight_Create(&pos, &rot, level, glist); break;  // também fora da fase principal

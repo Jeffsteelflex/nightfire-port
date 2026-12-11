@@ -38,7 +38,7 @@ public:
 private:
     enum class Action { Locked, Next, Map, Scenario, PlayerTeam, Character, Bots, BotSlot, BotCharacter, Rules, PlayerMods,
                         Environment, Start, PlayerHealth, BotEnabled, BotHealth, BotTeam, ScoreLimit, FriendlyFire, Professional,
-                        LocationDamage, WeaponSet, Respawn, Grapple };
+                        LocationDamage, WeaponSet, Respawn, FixedGuns, ExplosiveScenery, Grapple, MiniVehicles };
     struct Row {
         std::wstring label;
         Action action;

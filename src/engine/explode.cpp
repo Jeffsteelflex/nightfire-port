@@ -1,6 +1,7 @@
 // Port do módulo Explode (explosões) e das funções de dano que ele chama. Ver explode.h.
 
 #include "engine/explode.h"
+#include "engine/mini_vehicle.h"
 #include "engine/solo_arena.h"
 
 #include <cmath>
@@ -320,11 +321,14 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
             case 0x21:
                 if (1.0f <= k && (static_cast<DESTROY_tag*>(o->data)->mask & 0x20) == 0) Destroy_Smash(o, from, 0x20);
                 break;
-            case 0x28: {
-                float* v = reinterpret_cast<float*>(static_cast<uint8_t*>(o->data) + 0xf8);
-                *v += k;
+            case 0x28:
+                if (Car_IsMiniVehicle(o)) {
+                    Car_ApplyDamage(o, k, from);
+                } else {
+                    float* pending_damage = reinterpret_cast<float*>(static_cast<uint8_t*>(o->data) + 0xf8);
+                    *pending_damage += k;
+                }
                 break;
-            }
             case 0x35:
                 MP_ApplyDamage(o, k, from);
                 break;
