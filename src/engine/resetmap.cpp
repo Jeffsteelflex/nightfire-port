@@ -105,6 +105,20 @@ uint32_t movie_script(uint32_t movie) {
 
 }  // namespace
 
+namespace {
+uint32_t solo_arena_level;
+}
+
+bool ResetMap_IsMultiplayerArena(uint32_t level) {
+    return (level >= 0x07000021 && level <= 0x07000029) || level == 0x0700004b || level == 0x0700004c;
+}
+
+void ResetMap_SetSoloArena(uint32_t level) { solo_arena_level = level; }
+
+bool ResetMap_IsSoloArena() {
+    return solo_arena_level != 0 && GameState.level_file == solo_arena_level;
+}
+
 // [decomp] 0x001d5080 ResetMap_GameInit
 void ResetMap_GameInit() {
     GameState.level_file = GameState.load_file & 0xff00ffff;
@@ -405,7 +419,7 @@ void ResetMap_Load() {
         FileDiscard = static_cast<uint8_t*>(discard);
         bLevelLoaded = 1;
         ReadTuningVars();
-        Player_Start();
+        if (!ResetMap_IsSoloArena()) Player_Start();
         MP_Start();
         Drone_PostLoad_Init();
         MP_PostLoad_Init();
@@ -452,7 +466,7 @@ void ResetMap_LevelToLoad(uint32_t level, int8_t warm, int8_t no_movie) {
         return;
     }
     // Fases do multijogador: 07000021-07000029 e 0700004b-0700004c.
-    if (0x7000020 < level && (level < 0x700002a || (level < 0x700004d && 0x700004a < level))) {
+    if (ResetMap_IsMultiplayerArena(level)) {
         GameState.multiplayer = 1;
         MP_setLoadingSkins();
     }

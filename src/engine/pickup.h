@@ -38,6 +38,7 @@
 
 #include <cstdint>
 
+#include "engine/weapon_set.h"
 #include "engine/map_types.h"
 #include "engine/object.h"
 #include "engine/player_stats.h"
@@ -91,8 +92,7 @@ inline PICKUPINFO* pickup_of(obj_tag* obj) { return static_cast<PICKUPINFO*>(obj
 // Conjuntos de armas do multijogador (0x002b9100, .data): 11 conjuntos de 5 armas (o 10 é o sorteado
 // por Pickup_MakeRandomWeaponSet), e as 27 armas que o sorteio usa (0x002b9170). Copiados do ELF na
 // partida (game/static_init.cpp).
-constexpr int kPickupSets = 11;
-alignas(4) extern int16_t PickupMatrix[kPickupSets * 5];
+alignas(4) extern int16_t PickupMatrix[kPickupSets * kPickupSlotsPerSet];
 alignas(4) extern int16_t UseableGuns[27];
 extern uint32_t g_pickup_guards;  // acessos inválidos do original evitados (ver pickup.cpp)
 
@@ -102,6 +102,9 @@ obj_tag* Pickup_Create(_VECTOR* pos, _VECTOR* rot, MATRIX* m, celglist_tag* glis
 void Pickup_Update(obj_tag* obj);
 void Pickup_Handler(obj_tag* obj, PICKUPINFO* info, obj_tag* by);
 void Pickup_MakeRandomWeaponSet();
+bool Pickup_CanCustomizeWeapon(int weapon, int slot);
+CustomWeaponSet Pickup_ValidateCustomSet(CustomWeaponSet set);
+int16_t Pickup_WeaponForSet(int set, int slot);
 obj_tag* Pickup_CreateFromSet(_VECTOR* pos, _VECTOR* rot, uint16_t kind);
 // A arma "weapon" no chão, na matriz m, com "count" balas: kind 0 arma, 1 munição.
 obj_tag* Pickup_CreateSimple(MATRIX* m, int16_t weapon, int16_t count, int16_t kind);

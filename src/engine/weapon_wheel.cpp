@@ -2,6 +2,9 @@
 
 #include "engine/weapon_wheel.h"
 
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -156,7 +159,7 @@ int weapon_wheel_slots(obj_tag* player, bool gadgets, WheelSlot* out, int max) {
         w.uses_ammo = d->ammo_type != 0;
         w.clip = Player_AmmoInGun(b, pick);
         w.stored = b->ammo[d->ammo_type];
-        w.name_label = rd32(d, 0x38);
+        w.name_label = d->name_label;
         const uint8_t mode = b->weapons[pick].mode;
         w.mode_label = d->modes > 1 && mode < 3 ? rd32(d, 0x30 + uint32_t(mode) * 4) : 0;
         if (w.mode_label == 0xffffffffu) w.mode_label = 0;
@@ -170,7 +173,8 @@ bool weapon_wheel_can_open(obj_tag* player) {
     if (player == nullptr || player->data == nullptr || player->sphere_src == nullptr) return false;
     if (player->type != 3) return false;  // 0x12: morto
     const BLData* b = static_cast<const BLData*>(player->data);
-    if (b->player != 0 || b->active != 1 || b->gun == nullptr || b->cam_mode != 0 || b->frozen != 0) return false;
+    const int local = ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : 0;
+    if (b->player != local || b->active != 1 || b->gun == nullptr || b->cam_mode != 0 || b->frozen != 0) return false;
     if (int16_t(player->state) != 1 || GS_IsPaused(0) || MenuManager_GetStatus() != 0 || ScriptCam != 0) return false;
     if (psiInput_Modal()) return false;
     return true;

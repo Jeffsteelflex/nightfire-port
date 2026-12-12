@@ -41,6 +41,7 @@
 
 #include "engine/anim.h"
 #include "engine/drone.h"
+#include "engine/arena_bots.h"
 #include "engine/drone_stubs.h"
 #include "engine/game.h"
 #include "engine/gameflow.h"
@@ -350,15 +351,13 @@ void DroneMove_SetBoundryFlags(DCVars_tag* dcv) {
     obj_tag* obj = dcv->obj;
     d->boundary_flags = 0;
     if ((dcv->drone->flags & 1) == 0) return;
+    const float speed = d->type == 0x1e ? BOT_getMovementSpeedMul(d) : nf::solo_arena::bots::movement_speed(d);
     const auto can_step = [&](float x, float z) {
         if (d != nullptr && (d->flags & 0x10) != 0) return false;
         _VECTOR off{x, 0.0f, z, 0.0f};
         CelPos_tag to{};
         NDrone2_FeetPos(obj, &to.pos);
-        if (d->type == 0x1e) {
-            const float k = BOT_getMovementSpeedMul(d);
-            Vec_MulR32(&off, &off, k, 1.0f, k);
-        }
+        if (speed != 1.0f) Vec_MulR32(&off, &off, speed, 1.0f, speed);
         ApplyMatrixLVI(&obj->matrix, &off);
         to.pos = add4(off, to.pos);
         to.cel = build_FindCel(&to.pos, glb_world);

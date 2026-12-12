@@ -26,6 +26,11 @@ uint32_t GetLevelToLoadFromMovieCode(uint32_t movie);
 // Pede a carga de uma fase (só nos estados em que o jogo pode trocar de fase). Sem no_movie, as
 // fases da campanha passam antes pelo filme de abertura (códigos 071xxxxx).
 void ResetMap_LevelToLoad(uint32_t level, int8_t warm, int8_t no_movie);
+
+bool ResetMap_IsMultiplayerArena(uint32_t level);
+// O modo solo vale só para o mapa escolhido, ou zero para desligar.
+void ResetMap_SetSoloArena(uint32_t level);
+bool ResetMap_IsSoloArena();
 // Fase inicial do boot: a do GameState ou, sem ela, o menu principal (07000048).
 void Reset_MapLoadSettings();
 // O ajuste da fase (ResetMap_Load, a cada carga): a mira e o giro do jogador e a mira automática sempre; por grupo de

@@ -4,6 +4,7 @@
 // Não entra no ctest porque precisa dos arquivos do usuário.
 //
 // Uso: nf_loader_check [pasta com ACTION.ELF e FILES.BIN] [hash da fase]
+//       nf_loader_check <disco> --arena-participants
 
 #include <filesystem>
 #include <algorithm>
@@ -32,6 +33,8 @@
 #include "data/texture_pack.h"
 #include "engine/sound.h"
 #include "engine/ainetwork.h"
+#include "engine/arena_assault.h"
+#include "engine/arena_flags.h"
 #include "engine/anim.h"
 #include "engine/break.h"
 #include "engine/build.h"
@@ -53,6 +56,7 @@
 #include "engine/gamestate.h"
 #include "engine/hashtable.h"
 #include "engine/hud.h"
+#include "engine/input.h"
 #include "engine/loader.h"
 #include "engine/menu.h"
 #include "engine/menu_dossier.h"
@@ -64,6 +68,7 @@
 #include "engine/pickup.h"
 #include "engine/player.h"
 #include "engine/player_weapon.h"
+#include "engine/solo_arena.h"
 #include "engine/player_stats.h"
 #include "engine/vecmath.h"
 #include "engine/weapons.h"
@@ -171,14 +176,19 @@ Counts expected(const nf::FilesBin& files, const std::vector<std::string>& packs
 
 // Como o GameFlow_Main: ResetMap_Load a cada tick em GF_LOAD_MAP; no fim ele troca o estado por
 // GF_LOCKS_INIT, que chama Locks_Init e sai da pilha.
-int load_level(uint32_t pack) {
+int load_level(uint32_t pack, bool arena = false) {
     GameState.load_file = pack;
     GameState.difficulty = 2;  // a de bootup_bootup (decide quais personagens a fase cria)
     DrawInfo[3] = 1;           // as dicas ligadas, como bootup_bootup (Hint_Create)
     // O menu e a página que o bootup_bootup deixa (o menu principal os cria ao carregar 07000048).
     GameState.menu_id = 0x80000002;
     GameState.menu_page = 0x40000034;
-    GameFlow_PushState(GF_LOAD_MAP, 0.0f, 0);
+    if (arena) {
+        GameFlow_PushState(GF_WAIT_START, 0.0f, 0);
+        ResetMap_LevelToLoad(pack, 0, 1);
+    } else {
+        GameFlow_PushState(GF_LOAD_MAP, 0.0f, 0);
+    }
     int ticks = 0;
     while (GameFlow_GetState() == GF_LOAD_MAP && ticks < 100) {
         ResetMap_Load();
@@ -189,6 +199,189 @@ int load_level(uint32_t pack) {
         GameFlow_PopState();
     }
     return ticks;
+}
+
+// Controla dois blokes pelo Input_Update normal, sem dispositivos ou rede.
+struct ArenaProbeInput {
+    int moving = -1;
+    int firing = -1;
+};
+ArenaProbeInput arena_probe_input;
+
+void arena_probe_actions(int player, float* actions) {
+    std::fill_n(actions, kActionCount, 0.0f);
+    if (player == arena_probe_input.moving) actions[kActForward] = 1.0f;
+    if (player == arena_probe_input.firing) actions[kActFire] = 1.0f;
+}
+
+void arena_probe_tick(int ticks = 1) {
+    for (int tick = 0; tick < ticks; ++tick) {
+        ++GameState.frame;
+        ++VBlankCount;
+        Game_Run();
+        Game_Draw();
+    }
+}
+
+void arena_probe_check(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+nf::solo_arena::Rules arena_probe_rules() {
+    using namespace nf::solo_arena;
+    Rules rules;
+    rules.roster[2].enabled = true;
+    rules.roster[kFirstBot].enabled = false;
+    rules.roster[kDefaultHuman].health = 30;
+    rules.roster[2].health = 35;
+    return rules;
+}
+
+void load_arena_probe(uint32_t map, int local, const nf::solo_arena::Rules& rules) {
+    using namespace nf::solo_arena;
+    while (GameFlow_Depth() > 0) GameFlow_PopState();
+    IsWarmReset = 0;
+    SEED_X = 0x1f123bb5;
+    SEED_Y = 0x159a55e5;
+    GameState.frame = 0;
+    VBlankCount = 0;
+    set_local_human(local);
+    configure(rules);
+    ResetMap_SetSoloArena(map);
+    load_level(map, true);
+}
+
+std::vector<int> arena_probe_duel(int local) {
+    using namespace nf::solo_arena;
+    constexpr int second = 2;  // Deixa o slot 1 vazio.
+    load_arena_probe(0x07000024, local, arena_probe_rules());
+    obj_tag* players[] = {live_agent(kDefaultHuman), live_agent(second)};
+    arena_probe_check(active() && players[0] != nullptr && players[1] != nullptr, "dois humanos ativos");
+    arena_probe_check(agent_slot(players[0]) == kDefaultHuman && agent_slot(players[1]) == second &&
+                      live_agent(1) == nullptr && live_agent(kFirstBot) == nullptr, "IDs e slots desocupados");
+    arena_probe_check(round().spawn_index[kDefaultHuman] != round().spawn_index[second], "pontos de início distintos");
+    arena_probe_check(glb_viewer[local]->player == live_agent(local) && glb_blokes[local]->hud != nullptr,
+                      "câmera e HUD locais");
+    RADAROBJ* contacts = nullptr;
+    arena_probe_check(MP_GetRadarObjects(players[0], &contacts) == 1 && contacts != nullptr, "contato humano no radar");
+
+    const auto face_each_other = [&](int shooter) {
+        // Área aberta exterior de Skyrail. O teste põe ambos no chão antes de aplicar entrada.
+        _VECTOR pos[] = {{-33.379f, 21.505f, -66.711f, 1.0f}, {-43.642f, 21.515f, -60.148f, 1.0f}};
+        if (shooter == second) std::swap(pos[0], pos[1]);
+        for (int i = 0; i < 2; ++i) {
+            const float yaw = std::atan2(pos[1 - i].x - pos[i].x, pos[1 - i].z - pos[i].z);
+            _VECTOR rot{0, yaw, 0, 0};
+            Player_StandAtNewPosition(players[i], &pos[i], &rot, 0);
+            BLData* input = bloke_of(players[i]);
+            input->pitch = input->pitch_target = -0.030f;
+        }
+        arena_probe_tick(30);
+    };
+    face_each_other(kDefaultHuman);
+    for (int i = 0; i < 2; ++i) {
+        const _VECTOR start = players[i]->pos;
+        arena_probe_input.moving = i == 0 ? kDefaultHuman : second;
+        arena_probe_tick(16);
+        arena_probe_input.moving = kNoAgent;
+        arena_probe_check(Vec_SqDist2D(&start, &players[i]->pos) > 0.05f, "entrada move cada humano");
+    }
+
+    std::vector<int> result{round().spawn_index[kDefaultHuman], round().spawn_index[second]};
+    for (int shooter : {kDefaultHuman, second}) {
+        face_each_other(shooter);
+        const int victim = shooter == kDefaultHuman ? second : kDefaultHuman;
+        // Dispara a arma normal do inventário, com bordas de botão entre os tiros.
+        for (int attempt = 0; attempt < 10 && round().deaths[victim] == 0; ++attempt) {
+            arena_probe_input.firing = shooter;
+            arena_probe_tick(2);
+            arena_probe_input.firing = kNoAgent;
+            arena_probe_tick(20);
+        }
+        arena_probe_check(round().deaths[victim] == 1 && round().score[shooter] == 1 &&
+                          live_agent(victim) == nullptr && round().respawn[victim] > 0.0f,
+                          "tiro humano, crédito e baixa");
+        result.push_back(int(round().respawn[victim]));
+        arena_probe_tick(int(kRespawnTicks) + 1);
+        arena_probe_check(live_agent(victim) != nullptr && live_agent(shooter) != nullptr &&
+                          round().respawn[shooter] == 0.0f, "renascimento independente");
+        arena_probe_check(bloke_of(live_agent(victim))->health == float(rules().roster[victim].health),
+                          "vida configurada ao renascer");
+        result.push_back(round().spawn_index[victim]);
+    }
+    std::printf("Arena: dois humanos (0 e 2), local %d, cada um marcou uma baixa e renasceu.\n", local);
+    return result;
+}
+
+void arena_probe_objectives() {
+    using namespace nf::solo_arena;
+    constexpr uint32_t skyrail = 0x07000024;
+    auto rules = arena_probe_rules();
+    rules.roster[2].team = Team::Phoenix;
+    rules.roster[3] = {.enabled = true, .team = Team::Phoenix, .skin = kPlayerBondSkin};
+    rules.scenario = kCaptureTheFlagScenario;
+    rules.score_limit = 1;
+    load_arena_probe(skyrail, kDefaultHuman, rules);
+    obj_tag* carrier = live_agent(2);
+    const obj_tag* flag = ctf::flag_object(Team::MI6);
+    arena_probe_check(carrier != nullptr && flag != nullptr, "portador e bandeira");
+    arena_probe_check(!can_damage(carrier, live_agent(3)) && can_damage(carrier, live_agent(kDefaultHuman)),
+                      "fogo amigo avaliado pela equipe de jogadores");
+    const auto stand_at = [&](const obj_tag* marker) {
+        arena_probe_check(marker != nullptr, "marcador de objetivo");
+        _VECTOR pos = marker->pos;
+        pos.y += 1.5f;
+        _VECTOR rot{};
+        Player_StandAtNewPosition(carrier, &pos, &rot, 0);
+        arena_probe_tick(2);
+    };
+    stand_at(flag);
+    arena_probe_check(ctf::flag_carrier(Team::MI6) == 2, "segundo humano carrega a bandeira");
+    stand_at(ctf::bot_goal(2, false));  // O destino do portador é a base da sua equipe.
+    arena_probe_check(round().winning_team() == Team::Phoenix && round().captures[2] == 1,
+                      "segundo humano marca a captura");
+
+    rules.scenario = kProtectionScenario;
+    rules.score_limit = 2;
+    load_arena_probe(skyrail, kDefaultHuman, rules);
+    carrier = live_agent(2);
+    arena_probe_check(carrier != nullptr && assault::target() != nullptr, "alvo do round");
+    MP_ApplyDamage(assault::target(), 2500.0f, carrier);
+    arena_probe_tick();
+    arena_probe_check(round().between_assault_rounds() && round().team_scores[int(Team::Phoenix)] == 1,
+                      "segundo humano vence o round");
+    arena_probe_tick(120);
+    arena_probe_check(round().assault_round == 2 && live_agent(kDefaultHuman) != nullptr &&
+                      live_agent(2) != nullptr && live_agent(3) != nullptr && assault::target_percent() == 100,
+                      "todos os humanos reiniciados entre rounds");
+    std::puts("Arena: fogo amigo, captura humana e transição entre rounds verificados.");
+}
+
+int check_arena_participants() {
+    using namespace nf::solo_arena;
+    Input_SetActionSource(arena_probe_actions);
+    const auto first = arena_probe_duel(kDefaultHuman);
+    const auto second = arena_probe_duel(2);
+    arena_probe_check(first == second, "escolha local não muda o duelo e os renascimentos");
+
+    auto full = arena_probe_rules();
+    for (auto& participant : full.roster) participant.enabled = true;
+    load_arena_probe(0x07000024, kDefaultHuman, full);
+    arena_probe_tick(8);
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        arena_probe_check(live_agent(slot) != nullptr && agent_slot(live_agent(slot)) == slot, "oito participantes vivos");
+    }
+    RADAROBJ* contacts = nullptr;
+    arena_probe_check(MP_GetRadarObjects(live_agent(kDefaultHuman), &contacts) == 7, "sete contatos no radar");
+    std::puts("Arena: quatro humanos e quatro bots vivos no mesmo mapa.");
+
+    arena_probe_objectives();
+    load_arena_probe(kRavine, kDefaultHuman, arena_probe_rules());
+    arena_probe_check(active() && live_agent(0) != nullptr && live_agent(2) != nullptr, "Ravine sem bots");
+    Input_SetActionSource(nullptr);
+    ResetMap_SetSoloArena(0);
+    std::puts("Arena: apresentação independente e Ravine com dois humanos verificadas.");
+    return 0;
 }
 
 // Dois segundos de jogo depois da carga (Game_Run e Game_Draw a cada tick, como no estado de jogo),
@@ -1560,10 +1753,13 @@ int main_body(int argc, char** argv) {
     // provisórios e dos stubs de cada fase).
     std::string only;
     bool campaign_detail = false;
+    bool arena_participants = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--campanha") {
             campaign_detail = true;
+        } else if (a == "--arena-participants") {
+            arena_participants = true;
         } else if (a == "--miras") {
             // Só do port: as miras das armas na mão (tests/sights_measure.h), sem os testes de jogo.
             sights::enable();
@@ -1616,6 +1812,14 @@ int main_body(int argc, char** argv) {
     if (!hd_pack.empty()) std::printf("pacote HD: %zu arquivos\n", hd_pack.files());
     int levels = 0, failures = 0, hd_found = 0, hd_total = 0;
     g_psi_gfx_backend.create_entity = &decode_entity;
+    if (arena_participants) {
+        try {
+            return check_arena_participants();
+        } catch (const std::runtime_error& error) {
+            std::fprintf(stderr, "Arena: %s\n", error.what());
+            return 1;
+        }
+    }
     SkinCounts skin_all;
     for (const std::string& level : nf::list_levels(files)) {
         if (!only.empty() && level != only) continue;

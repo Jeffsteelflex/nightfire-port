@@ -29,17 +29,14 @@ std::vector<ProvisionalObject> g_provisional_objects;
 #define NF_STUB(name, params) \
     void name params { pending_call(#name); }
 
-NF_STUB(MP_Start, ())
 NF_STUB(MP_PostLoad_Init, ())
 NF_STUB(Cameras_PostLoad, ())
 NF_STUB(Creature_Init, ())
-NF_STUB(MP_Init, ())
 NF_STUB(Car_Init, ())
 
 NF_STUB(MP_objectBeingDeleted, (obj_tag*))
 
 // Chamadas pelo laço do jogo (game.cpp, gameflow.cpp, control.cpp, trigger.cpp).
-NF_STUB(MP_Update, ())
 NF_STUB(Drone_InitOnce, ())
 NF_STUB(Boot_LoadPTPData, ())
 void Boot_GetPTPData(uint8_t** data, uint32_t* size) {
@@ -47,7 +44,6 @@ void Boot_GetPTPData(uint8_t** data, uint32_t* size) {
     *data = nullptr;
     *size = 0;
 }
-NF_STUB(Car_Deactivate, (obj_tag*))
 NF_STUB(MP_setLoadingSkins, ())
 
 
@@ -58,18 +54,7 @@ void* BodyGlow_Create(obj_tag*) {
     pending_call("BodyGlow_Create");
     return nullptr;
 }
-bool MP_IsAssasin(obj_tag*) {
-    pending_call("MP_IsAssasin");
-    return false;
-}
-bool MP_IsTarget(obj_tag*) {
-    pending_call("MP_IsTarget");
-    return false;
-}
-NF_STUB(Car_PlayerHasDied, (obj_tag*))
-NF_STUB(MP_PlayerKilled, (obj_tag*))
 NF_STUB(MP_ReSpawn, (obj_tag*, int16_t))
-NF_STUB(Car_Activate, (obj_tag*, obj_tag*))
 NF_STUB(Camera_Orbit, (viewer_tag*, void*))
 NF_STUB(camera_track_XZ_pos_behind, (_VECTOR*, _VECTOR*, viewer_tag*, float, float))
 NF_STUB(camera_track_Y_pos, (obj_tag*, viewer_tag*, float, float))
@@ -86,9 +71,6 @@ float debug_cam_posy = 0.0f;
 NF_STUB(MP_EquipPlayer, (obj_tag*))
 NF_STUB(MP_sendTeamBotMessage, (int32_t, int32_t, int32_t, int32_t, obj_tag*))
 
-
-// ---- Chamadas da destruição ainda não portadas (break.cpp, explode.cpp) ----
-NF_STUB(MP_ApplyDamage, (obj_tag*, float, obj_tag*))
 
 // Chamadas dos itens ainda não portadas (declaradas em engine/pickup.h).
 NF_STUB(MP_RegisterPickup, (obj_tag*))
@@ -148,29 +130,12 @@ int32_t Spin_SendMessage(M_SPIN*, uint32_t, int32_t, int32_t) {
 NF_STUB(Spin_Update, (M_MANAGER*, M_PAGE*, M_SPIN*))
 
 // ---- Chamadas do HUD e da missão ainda não portadas (declaradas em modules.h) ----
-char* MP_GetPlayerScore(uint16_t) {
-    pending_call("MP_GetPlayerScore");
-    return nullptr;
-}
-char* MP_GetTeamScore(uint16_t) {
-    pending_call("MP_GetTeamScore");
-    return nullptr;
-}
-uint32_t MP_GetRadarObjects(obj_tag*, RADAROBJ** list) {
-    pending_call("MP_GetRadarObjects");
-    *list = nullptr;
-    return 0;
-}
 uint32_t MP_HasEsponage(obj_tag*) {
     pending_call("MP_HasEsponage");
     return 0;
 }
 uint32_t MP_HasTeamFlag(obj_tag*, uint16_t) {
     pending_call("MP_HasTeamFlag");
-    return 0;
-}
-uint32_t MP_ObjTeamHasGEObj(obj_tag*, uint32_t) {
-    pending_call("MP_ObjTeamHasGEObj");
     return 0;
 }
 int32_t MP_getUplinkStatus(int16_t) {

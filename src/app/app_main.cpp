@@ -42,6 +42,7 @@
 //                         do usuário: é só para ele, não pode ser compartilhado. Nunca dentro de um repositório git
 //   --out <arquivo.exe>   com --pack-disc: onde gravar (padrão: <executável>-personal.exe ao lado dele)
 //   --pack-no-movies      com --pack-disc: sem os filmes (uns 850 MB a menos)
+//   --solo-arena <hash>   abre uma arena solo do disco com um bot nas fases compatíveis
 //   --level <hash>        começa direto nessa fase (sem o menu principal); sem ele, o menu principal do jogo
 //                         (07000048: idioma, cartão, "Press START", o menu, os codinomes e o mapa das missões)
 //   --save-dir <pasta>    a pasta do cartão de memória (os perfis; padrão: saves\ ao lado do executável). Com
@@ -193,6 +194,7 @@
 #include "platform/arena.h"
 #include "data/texture_pack.h"
 #include "engine/break.h"
+#include "engine/collide.h"
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/trigger.h"
@@ -210,12 +212,20 @@
 #include "engine/parsemap.h"
 #include "engine/pickup.h"
 #include "engine/player.h"
+#include "engine/solo_arena.h"
+#include "engine/arena_flags.h"
+#include "engine/arena_assault.h"
+#include "engine/arena_espionage.h"
+#include "engine/arena_goldeneye.h"
+#include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/player_weapon.h"
 #include "engine/copter.h"
 #include "engine/bullet.h"
 #include "engine/player_ads.h"
 #include "engine/weapon_wheel.h"
 #include "engine/player_stats.h"
+#include "engine/player_traverse.h"
 #include "engine/effect.h"
 #include "engine/emitter.h"
 #include "engine/explode.h"
@@ -224,6 +234,7 @@
 #include "engine/menu_dossier.h"
 #include "engine/menu_frontend.h"
 #include "engine/menu_mouse.h"
+#include "engine/menu_modern.h"
 #include "engine/menu_pc_controls.h"
 #include "engine/resetmap.h"
 #include "engine/scenery.h"
@@ -238,6 +249,7 @@
 #include "engine/weather.h"
 #include "game/boot.h"
 #include "game/level_scene.h"
+#include "game/menu_tables.h"
 #include "platform/audio_out.h"
 #include "platform/bench_stats.h"
 #include "platform/gpu_adapter.h"
@@ -279,6 +291,10 @@ using namespace DirectX;
 
 namespace {
 
+int presented_player() {
+    return ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : nf::solo_arena::kDefaultHuman;
+}
+
 // O estilo de menu Modern (o gancho da linha OPTIONS da pausa chama sem captura).
 ModernUiApp* g_modern_app = nullptr;
 // A roda de armas (só do port; engine/weapon_wheel.h): a lógica a cada quadro de vídeo, o desenho Modern por cima do jogo e
@@ -290,6 +306,8 @@ struct Options {
     std::wstring disc_ini;  // [game] disc do nightfire.ini
     bool setup = false;           // --setup, --launcher
     bool show_launcher = true;    // [ui] launcher: a tela de entrada a cada partida ("Show at startup")
+    bool weapon_set_preview = true;  // [ui] weapon_set_preview
+    bool skip_intro_videos = false;  // [ui] skip_intro_videos
     bool command_line = false;    // a linha de comando diz o que rodar (ui/modern_setup.h, launcher_command_line)
     std::wstring setup_pick;      // --setup-pick
     std::string setup_input;      // --setup-input
@@ -297,6 +315,7 @@ struct Options {
     std::wstring pack_out;        // --out
     bool pack_movies = true;      // --pack-no-movies
     std::string level;      // --level (vazio: o menu principal)
+    uint32_t solo_arena = 0;
     std::wstring save_dir;  // --save-dir
     int width = 1600, height = 900;
     nf::WindowMode window_mode = nf::WindowMode::Windowed;  // --fullscreen: Borderless
@@ -708,6 +727,8 @@ void apply_settings(Options& o, const nf::Settings& s) {
     // O disco escolhido na tela de entrada (platform/disc_source.h; UTF-8 no arquivo) e se ela aparece a cada partida.
     o.disc_ini = from_utf8(s.get("game", "disc", ""));
     o.show_launcher = nf::ui::launcher_enabled(s);
+    o.weapon_set_preview = s.get_bool("ui", "weapon_set_preview", o.weapon_set_preview);
+    o.skip_intro_videos = s.get_bool("ui", "skip_intro_videos", o.skip_intro_videos);
     o.sensitivity = s.get_float("controls", "mouse_sensitivity", o.sensitivity);
     nf::load_controls(s, &nf::controls());  // [bindings] e o resto de [controls]
     // As opções do jogo que o .ini lembra (platform/game_options.h): psiInput_Init as aplica na partida.
@@ -765,6 +786,15 @@ Options parse_args(int argc, wchar_t** argv) {
         else if (a == L"--pack-no-movies") o.pack_movies = false;
         else if (a == L"--config") next();  // já lido acima
         else if (a == L"--level") o.level = narrow(next());
+        else if (a == L"--solo-arena") {
+            const std::wstring hash = next();
+            size_t consumed = 0;
+            if (hash.size() != 8) throw std::runtime_error("Use --solo-arena <eight-digit map hash>.");
+            o.solo_arena = uint32_t(std::stoul(hash, &consumed, 16));
+            if (consumed != hash.size() || !ResetMap_IsMultiplayerArena(o.solo_arena)) {
+                throw std::runtime_error("Use --solo-arena with a multiplayer map hash.");
+            }
+        }
         else if (a == L"--save-dir") o.save_dir = next();
         else if (a == L"--width") o.width = std::stoi(next());
         else if (a == L"--height") o.height = std::stoi(next());
@@ -894,6 +924,12 @@ Options parse_args(int argc, wchar_t** argv) {
         }
         if (!o.wait_given) o.wait = 1.0f;
     }
+    if (o.solo_arena) {
+        if (!o.level.empty() || o.intro_movie) throw std::runtime_error("Solo arena chooses its own level.");
+        char hash[9];
+        std::snprintf(hash, sizeof(hash), "%08x", o.solo_arena);
+        o.level = hash;
+    }
     // O protótipo de Direct3D 9 só desenha o 2D original: os menus Modern e a camada 2D HD são Direct2D (Direct3D 11).
     if (o.d3d9ff) {
         o.menu_style = nf::MenuStyle::Original;
@@ -992,6 +1028,99 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
     if (f == nullptr) return;
     // Só do PC: as opções de vídeo em vigor (o renderizador) e a página de opções do menu.
     std::fprintf(f, "%s\n", video.c_str());
+    if (ResetMap_IsSoloArena()) {
+        const auto& rules = nf::solo_arena::rules();
+        using namespace nf::solo_arena;
+        std::fprintf(f, "arena rules score_limit %d player_health %d bots %d professional %d location_damage %d weapon_set %d grapple %d team_id %d\n",
+                     rules.score_limit, rules.roster[local_human()].health, rules.bot_count(), rules.professional,
+                     rules.location_damage, rules.weapon_set, rules.grapple, rules.team_id);
+        const auto& match = round();
+        std::fprintf(f, "arena spawn mode %d points %d player %d\n",
+                     int(rules.spawn_mode), spawn_point_count(), match.spawn_index[local_human()]);
+        std::fprintf(f, "arena player kills %d deaths %d winner %d\n",
+                     match.score[local_human()], match.deaths[local_human()], match.winner());
+        std::fprintf(f, "arena flow duration %d remaining %d lives %d player_lives %d result %d draw %d\n",
+                     match.duration_minutes, match.seconds_left(), match.top_agent() ? match.life_limit : 0,
+                     match.top_agent() ? match.lives_left(local_human()) : 0, int(match.result().reason),
+                     match.finished() && match.result().draw());
+        if (rules.capture_the_flag()) {
+            for (Team team : {Team::Phoenix, Team::MI6}) {
+                if (const obj_tag* flag = ctf::flag_object(team)) {
+                    std::fprintf(f, "arena flag %u carrier %d pos %.3f %.3f %.3f\n", unsigned(team),
+                                 ctf::flag_carrier(team), flag->pos.x, flag->pos.y, flag->pos.z);
+                }
+            }
+        }
+        if (rules.hill_game() && hill::marker() != nullptr) {
+            const _VECTOR& at = hill::marker()->pos;
+            std::fprintf(f, "arena hill pos %.3f %.3f %.3f player_points %d progress %.2f\n",
+                         at.x, at.y, at.z, match.hill_points[local_human()], match.hill_ticks[local_human()]);
+        }
+        if (rules.assault_game()) {
+            if (const obj_tag* target = assault::target()) {
+                std::fprintf(f, "arena assault round %d health %d defenders %d pos %.3f %.3f %.3f\n",
+                             match.assault_round, assault::target_percent(), int(match.defenders()),
+                             target->pos.x, target->pos.y, target->pos.z);
+            }
+        }
+        if (rules.goldeneye_game()) {
+            for (int half = 0; half < 2; ++half) {
+                if (const obj_tag* key = goldeneye::key_object(half)) {
+                    std::fprintf(f, "arena goldeneye half %d carrier %d pos %.3f %.3f %.3f\n",
+                                 half, goldeneye::carrier(half), key->pos.x, key->pos.y, key->pos.z);
+                }
+            }
+        }
+        if (rules.assassination_game()) {
+            std::fprintf(f, "arena assassin %d target %d score %d\n", match.assassin, match.target,
+                         match.standing_score(local_human()));
+        }
+        if (rules.espionage_game()) {
+            if (const obj_tag* disc = espionage::disc_object()) {
+                std::fprintf(f, "arena disc carrier %d location %d pos %.3f %.3f %.3f\n",
+                             espionage::carrier(), espionage::spawn_index(), disc->pos.x, disc->pos.y, disc->pos.z);
+            }
+            for (Team team : {Team::Phoenix, Team::MI6}) {
+                if (const obj_tag* terminal = espionage::terminal_object(team)) {
+                    std::fprintf(f, "arena terminal %u pos %.3f %.3f %.3f\n", unsigned(team),
+                                 terminal->pos.x, terminal->pos.y, terminal->pos.z);
+                }
+            }
+        }
+        if (rules.uplink_game()) {
+            for (int index = 0; index < kUplinkDishCount; ++index) {
+                if (const obj_tag* dish = uplink::dish_object(index)) {
+                    std::fprintf(f, "arena uplink %d team %u pos %.3f %.3f %.3f\n", index + 1,
+                                 unsigned(uplink::owner(index)), dish->pos.x, dish->pos.y, dish->pos.z);
+                }
+            }
+        }
+        if (match.team_game()) {
+            std::fprintf(f, "arena teams phoenix %d mi6 %d winner %d player_team %d spawn_group %d friendly_fire %d\n",
+                         match.team_scores[int(Team::Phoenix)], match.team_scores[int(Team::MI6)],
+                         int(match.winning_team()), int(match.teams[local_human()]), spawn_group(match.spawn_index[local_human()]),
+                         rules.friendly_fire);
+        }
+        for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+            const auto& settings = rules.roster[slot];
+            if (!settings.enabled || !active()) continue;
+            const obj_tag* obj = live_agent(slot);
+            std::fprintf(f, "arena bot %d skin %08x at %d kills %d deaths %d respawn %.1f",
+                         bot_index(slot) + 1, settings.skin, match.spawn_index[slot], match.score[slot], match.deaths[slot],
+                         double(match.respawn[slot]));
+            if (obj != nullptr) {
+                const auto* bot = static_cast<const Drone_tag*>(obj->data);
+                const auto* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(obj->sphere_src));
+                std::fprintf(f, " live %08x health %.1f target %d pos %.3f %.3f %.3f weapon %d last_shot %u",
+                             bot->skin, double(bot->health), agent_slot(bot->opponent), double(obj->pos.x),
+                             double(obj->pos.y), double(obj->pos.z), anim != nullptr ? int(anim->weapon) : 0, bot->last_shot);
+            }
+            if (match.team_game()) {
+                std::fprintf(f, " team %d spawn_group %d", int(match.teams[slot]), spawn_group(match.spawn_index[slot]));
+            }
+            std::fprintf(f, "\n");
+        }
+    }
     {
         char pc[768];
         MenuPc_Describe(pc, sizeof(pc));
@@ -1004,7 +1133,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         }
         return -1;
     };
-    const viewer_tag* v = glb_viewer[0];
+    const viewer_tag* v = glb_viewer[presented_player()];
     std::fprintf(f, "ui_hd %s\n", ui_hd.c_str());
     std::fprintf(f, "fase %s\ncamera_sala %d ceu %d desenhos %zu\n", level.c_str(),
                  v != nullptr ? index_of(v->cel) : -1, v != nullptr ? v->sky_visible : 0, draws);
@@ -1112,7 +1241,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         std::fprintf(f, "musica fase %08x faixa 0x%x trecho %d pedido %d ataque %d fim %d\n", uint32_t(ms.level),
                      uint32_t(ms.track), ms.last_jump, ms.request, ms.under_attack, ms.wait_for_end);
     }
-    if (const obj_tag* p = glb_players[0]; p != nullptr) {
+    if (const obj_tag* p = glb_players[presented_player()]; p != nullptr) {
         std::fprintf(f, "jogador %.3f %.3f %.3f giro %.3f subestado %u\n", p->pos.x, p->pos.y, p->pos.z, p->rot.y,
                      p->unknown_f6);
         const BLData* b = static_cast<const BLData*>(p->data);
@@ -1139,6 +1268,12 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         std::fprintf(f, "hud %s\n", line);
         Mission_Describe(line, sizeof(line));
         std::fprintf(f, "missao %s recomecos %u\n", line, g_mission_port.restarts);
+        if (ResetMap_IsSoloArena()) {
+            std::fprintf(f, "arena grapple owned %u used %u state %u line %u point %.3f %.3f %.3f\n",
+                         unsigned(b->weapons[0x50].have), g_traverse_stats.grapples, unsigned(b->unknown_15c),
+                         unsigned(b->move_locked), double(b->grapple_point.x), double(b->grapple_point.y),
+                         double(b->grapple_point.z));
+        }
         const ANIMOBJ_tag* anim = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(p->sphere_src));
         if (b->gun != nullptr && anim != nullptr) {
             const int8_t w = anim->weapon;
@@ -1153,9 +1288,9 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                 // A alça e a massa da tabela levadas pela matriz da arma até o espaço da câmera 0 (lado, cima, frente).
                 const ANIMOBJ_tag* ga = reinterpret_cast<const ANIMOBJ_tag*>(nf::raw(b->gun->sphere_src));
                 const AdsSightEntry* se = ga != nullptr ? ads_sight_entry(ga->skin->hash) : nullptr;
-                if (se != nullptr && glb_viewer[0] != nullptr) {
+                if (se != nullptr && glb_viewer[presented_player()] != nullptr) {
                     const MATRIX& gm = b->gun->matrix;
-                    const MATRIX& cm = glb_viewer[0]->camera;
+                    const MATRIX& cm = glb_viewer[presented_player()]->camera;
                     for (const float* p : {se->rear, se->front}) {
                         float w[3], v[3];
                         for (int k = 0; k < 3; ++k) w[k] = p[0] * gm.m[0][k] + p[1] * gm.m[1][k] + p[2] * gm.m[2][k] + gm.m[3][k];
@@ -1234,10 +1369,13 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                      by_type[0xe], by_type[0x10], by_type[0x41], by_type[5]);
         // Itens pegáveis à vista (tipo 0x2f, sem a flag 0x10) e o mais perto do jogador.
         int items = 0;
+        std::array<int, kWeaponDataCount> weapon_pickups{};
         const obj_tag* nearest = nullptr;
         for (const obj_tag* o = DynamicObjList.next; o != nullptr; o = o->next) {
             if (o->type != kPickupObjectType || (o->life & 1) != 0 || (o->flags & 0x10) != 0) continue;
             ++items;
+            const auto* info = static_cast<const PICKUPINFO*>(o->data);
+            if (info->kind == kPickupWeapon && info->item < weapon_pickups.size()) ++weapon_pickups[info->item];
             if (nearest == nullptr || Vec_SqDist3D(&o->sphere, &p->pos) < Vec_SqDist3D(&nearest->sphere, &p->pos)) {
                 nearest = o;
             }
@@ -1250,6 +1388,13 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                          info->item, info->state);
         }
         std::fprintf(f, "\n");
+        if (ResetMap_IsSoloArena()) {
+            std::fprintf(f, "arena weapon pickups");
+            for (size_t i = 0; i < weapon_pickups.size(); ++i) {
+                if (weapon_pickups[i] > 0) std::fprintf(f, " %zu:%d", i, weapon_pickups[i]);
+            }
+            std::fprintf(f, "\n");
+        }
     }
     // Emissores vivos e as listas de partículas (psiDrawParticleList) do último Game_Draw.
     int emitters = 0;
@@ -1277,7 +1422,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         int kinds[5] = {};
         const obj_tag* near_rb = nullptr;
         float near_d = 1e30f;
-        const viewer_tag* cam = glb_viewer[0];
+        const viewer_tag* cam = glb_viewer[presented_player()];
         for (const obj_tag* o = DynamicObjList.next; o != nullptr; o = o->next) {
             if (o->type != kRigidBodyType || (o->life & 1) != 0) continue;
             ++count;
@@ -1362,7 +1507,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
                           unsigned(a->flash), unsigned(a->on));
             quakes += one;
         }
-        const BLData* fb = glb_players[0] != nullptr ? bloke_of(glb_players[0]) : nullptr;
+        const BLData* fb = glb_players[presented_player()] != nullptr ? bloke_of(glb_players[presented_player()]) : nullptr;
         // rastro: o ScreenBlur do último Game_Draw (0x80 = sem rastro; 0x5c debaixo d'água, GlobalBlur 0x91).
         std::fprintf(f, "clarao borrao %u resta %.1f total %.1f rastro %u | tremores%s\n",
                      fb != nullptr ? unsigned(fb->blur) : 0u, fb != nullptr ? double(fb->fade_left) : 0.0,
@@ -1399,7 +1544,7 @@ void write_frame_report(const std::wstring& png, const std::string& level, size_
         const Drone_tag* best = nullptr;
         float best_d = 1e30f;
         int count = 0;
-        const viewer_tag* cam = glb_viewer[0];
+        const viewer_tag* cam = glb_viewer[presented_player()];
         for (const LLNODE_tag* n = Drone_List()->first; n != nullptr; n = n->next) {
             const Drone_tag* d = reinterpret_cast<const Drone_tag*>(n);
             ++count;
@@ -1713,6 +1858,41 @@ std::array<float, 16> view_projection(const MATRIX& cam, float fov_deg, float as
     return out;
 }
 
+// A posição usa a projeção desenhada (incluindo a luneta e a proporção da janela).
+void draw_team_ids(nf::ui::DrawList& hud, const nf::ui::Canvas& canvas, const FrameParams& frame, const _VECTOR& eye) {
+    using namespace nf::solo_arena;
+    using namespace nf::ui;
+    const obj_tag* player = live_agent(local_human());
+    if (player == nullptr) return;
+
+    constexpr TextStyle style{Face::Sans, 27.0f, 700};
+    const auto& m = frame.view_proj;
+    for (int slot = 0; slot < kAgentCount; ++slot) {
+        obj_tag* agent = live_agent(slot);
+        if (agent == nullptr || agent == player) continue;
+        _VECTOR head{};
+        if (human_slot(slot)) Player_GetHeadPos(&head, agent, nullptr);
+        else NDrone2_GetHeadPosOld(agent, &head, nullptr);
+        const float z = head.x * m[3] + head.y * m[7] + head.z * m[11] + m[15];
+        if (!(z > frame.z_near && z < 100.0f)) continue;
+        const float x = (head.x * m[0] + head.y * m[4] + head.z * m[8] + m[12]) / z;
+        const float y = (head.x * m[1] + head.y * m[5] + head.z * m[9] + m[13]) / z;
+        if (!(std::abs(x) < 1.0f && std::abs(y) < 1.0f)) continue;
+        if (!Collide_LineOfSight(&head, &eye, agent->cel, agent, player, 0x623)) continue;
+
+        const std::wstring name = nf::ui::widen(agent_name(slot));
+        const float cx = canvas_x(canvas, (x + 1.0f) * 0.5f * float(canvas.win_w));
+        const float cy = canvas_y(canvas, (1.0f - y) * 0.5f * float(canvas.win_h));
+        const float half_width = estimate_width(name, style) * 0.5f + 14.0f;
+        const Rect label{cx - half_width, cy - 54.0f, cx + half_width, cy - 18.0f};
+        if (label.x0 < canvas.left || label.x1 > canvas.right || label.y0 < canvas.top) continue;
+        const Team team = round().teams[slot];
+        const Color color = rgb(team == Team::MI6 ? 0x214d9f : team == Team::Phoenix ? 0x992637 : 0x244c48, 0.94f);
+        hud.fill(label, color, 4.0f);
+        hud.text(label, name, style, rgb(0xffffff), Align::Centre);
+    }
+}
+
 // Só do port (--renderer d3d9ff): visão e projeção separadas, como a função fixa do Direct3D 9 (e o RTX Remix) as
 // recebem por SetTransform; projeção comum (z de 0 perto a 1 longe), sem a profundidade invertida do Direct3D 11.
 D3D9FrameParams d3d9_frame(const float cam[16], float fov_deg, float aspect, float z_near, float z_far) {
@@ -1834,6 +2014,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             so.hd_ui_dir = UiHdApp::find_dir(opt.hd_ui.dir, found.source != nullptr ? found.source->folder() : std::wstring());
             so.settings.video = video_settings_of(opt);
             so.settings.show_at_startup = opt.show_launcher;
+            so.settings.skip_intro_videos = opt.skip_intro_videos;
             so.reason = launcher_reason;
             so.build = NF_PORT_BUILD;
             so.title = &disc_title;
@@ -1887,6 +2068,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 opt.menu_style = v.menu_style;
                 opt.hd_ui.enabled = v.hd_ui;
                 opt.show_launcher = sr.settings.show_at_startup;
+                opt.skip_intro_videos = sr.settings.skip_intro_videos;
                 if (opt.can_save_settings && nf::ui::store_launcher_settings(sr.settings, so.settings, nf::settings())) {
                     nf::settings().save();
                 }
@@ -1917,6 +2099,7 @@ int nf_app_main(int argc, wchar_t** argv) {
         nf::sfx_iop_set_disc(disc);
         // Os filmes (MOVIES\30_FPS do disco; platform/psi_movie.h): pelo [video] movies; nas capturas e no --bench só com
         // --movies ou --movie-frame (sem eles as páginas de filme seguem na hora, como antes).
+        Menu_PortSetSkipIntroVideos(opt.skip_intro_videos);
         nf::movie_set_disc(disc);
         nf::movie_set_decoder_choice(opt.movie_decoder);
         nf::movie_set_enabled(opt.movie_frame >= 0 || opt.movies_flag == 1 ||
@@ -1940,12 +2123,16 @@ int nf_app_main(int argc, wchar_t** argv) {
         for (size_t i = 0; i < levels.size(); ++i) {
             if (levels[i] == first_level) level_index = i;
         }
-        // Só do PC: o cartão de memória é uma pasta (saves\ ou --save-dir); nas capturas sem --save-dir, em memória.
+        if (opt.solo_arena && (levels.empty() || levels[level_index] != first_level)) {
+            throw std::runtime_error("The disc does not contain the requested solo arena.");
+        }
+        ResetMap_SetSoloArena(opt.solo_arena);
+        // A exploração das arenas usa o cartão em memória; a campanha continua a usar o cartão escolhido.
         std::unique_ptr<nf::FolderCard> folder_card;
         if (!opt.save_dir.empty() || !scripted) {
             folder_card = std::make_unique<nf::FolderCard>(opt.save_dir.empty() ? nf::default_save_dir() : opt.save_dir);
-            nf::set_card(folder_card.get());
         }
+        nf::set_card(opt.solo_arena ? nullptr : folder_card.get());
         // Texturas e malhas nascem durante o ResetMap_Load (psiCreateMapTextures/psiCreateEntityGfx).
         RuntimeGfx gfx(renderer);
         // A tela de carga (platform/psi_loading.h): apresentada só numa janela de verdade.
@@ -1981,10 +2168,20 @@ int nf_app_main(int argc, wchar_t** argv) {
         // pausa quando [ui] menu_style = modern.
         ModernUiApp modern;
         modern.init(renderer, ui_hd.dir(), NF_PORT_BUILD);
+        std::vector<nf::ArenaMenuEntry> arena_entries;
+        if (!d3d9) {
+            for (const auto& entry : nf::arena_menu_entries()) {
+                char file[13];
+                std::snprintf(file, sizeof(file), "%08x.bin", entry.level);
+                if (files.has(file)) arena_entries.push_back(entry);
+            }
+        }
         g_modern_app = &modern;
         // Os ícones da roda de armas: as imagens do dossiê do pacote do menu, lidas do FILES.BIN uma vez (as tabelas
         // ds_weapons/ds_gadgets já vieram do ELF).
         if (modern.available()) modern.load_wheel_icons(files);
+        modern.set_arena_entries(std::move(arena_entries), opt.weapon_set_preview ? &files : nullptr,
+                                 opt.can_save_settings ? &nf::settings() : nullptr);
 
         // Só do PC: as opções de vídeo (platform/video_settings.h) em vigor e o controlador com que a página
         // de opções do menu (engine/menu_pc_options.h) as aplica e grava no nightfire.ini.
@@ -2137,8 +2334,12 @@ int nf_app_main(int argc, wchar_t** argv) {
         // Pedidos de fase. ResetMap_LevelToLoad só aceita no estado de jogo (GF_WAIT_START), então o
         // pedido espera ali; sem filme de abertura (a fase pedida carrega direto).
         size_t pending_level = SIZE_MAX;
-        const auto request_level = [&](size_t index, int direction) {
+        bool pending_solo_arena = false;
+        nf::solo_arena::Rules pending_arena_rules;
+        const auto request_level = [&](size_t index, int direction, bool solo_arena = false, nf::solo_arena::Rules rules = {}) {
             pending_level = index;
+            pending_solo_arena = solo_arena;
+            pending_arena_rules = rules;
             step = direction;
         };
         const auto start_pending_level = [&]() {
@@ -2147,14 +2348,25 @@ int nf_app_main(int argc, wchar_t** argv) {
             pending_level = SIZE_MAX;
             loaded = false;
             main_requested = true;
+            const uint32_t level = uint32_t(std::stoul(levels[level_index], nullptr, 16));
+            nf::solo_arena::configure(pending_arena_rules);
+            ResetMap_SetSoloArena(pending_solo_arena ? level : 0);
+            nf::set_card(pending_solo_arena ? nullptr : folder_card.get());
+            if (pending_solo_arena && MenuManager_Exists(0) != 0) MenuManager_Delete(0);
             // --intro-movie: com o filme de abertura, como o mapa das missões pede (07000001 -> 07100001).
-            ResetMap_LevelToLoad(uint32_t(std::stoul(levels[level_index], nullptr, 16)), 0, opt.intro_movie ? 0 : 1);
+            ResetMap_LevelToLoad(level, 0, opt.intro_movie && !pending_solo_arena ? 0 : 1);
         };
         bool win_done = false;  // --win
         bool channels_done = false;  // --channel
         // Fim do ResetMap_Load: monta a lista de desenho a partir das estruturas do jogo.
         const auto on_level_loaded = [&]() {
             interp.reset();  // a fase nova não se interpola com a anterior (um corte)
+            if (ResetMap_IsSoloArena()) {
+                if (glb_players[presented_player()] == nullptr) throw std::runtime_error("Solo arena did not find a player spawn.");
+            } else {
+                ResetMap_SetSoloArena(0);
+                nf::set_card(folder_card.get());
+            }
             gfx.collect(draws);
             // A fase carregada (o menu principal e os menus do jogo também trocam de fase).
             {
@@ -2183,11 +2395,11 @@ int nf_app_main(int argc, wchar_t** argv) {
             first_load = false;
             // O Player_Init liga a câmera 0 (Camera_Enable); sem ponto de partida não há jogador e a
             // câmera livre é a única.
-            if (glb_players[0] == nullptr) Camera_Enable(0, 1, 1, nullptr);
-            if (opt.has_at && glb_players[0] != nullptr) {
+            if (glb_players[presented_player()] == nullptr) Camera_Enable(uint32_t(presented_player()), 1, 1, nullptr);
+            if (opt.has_at && glb_players[presented_player()] != nullptr) {
                 _VECTOR pos{opt.at[0], opt.at[1], opt.at[2], 1.0f};
                 _VECTOR rot{0.0f, opt.at[3], 0.0f, 0.0f};
-                Player_StandAtNewPosition(glb_players[0], &pos, &rot, glb_players[0]->unknown_f6);
+                Player_StandAtNewPosition(glb_players[presented_player()], &pos, &rot, glb_players[presented_player()]->unknown_f6);
             }
             loaded = true;
             // Num recomeço pela missão fracassada (Mission_Update, no lugar do menu de fim de missão) o
@@ -2245,7 +2457,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 DrawInfo[2] = opt.subtitles ? 1 : 0;
                 nf::game_options_rebase();  // --no-subtitles não vai para o .ini
                 GameFlow_PopState();
-                request_level(level_index, 1);
+                request_level(level_index, 1, opt.solo_arena != 0);
             }
             // O ResetMap_Load troca GF_LOAD_MAP por GF_LOCKS_INIT no fim da carga.
             // Um filme de abertura ou de fim (ResetMap_Load empilha GF_MOVIE no meio da carga) ainda não é a fase.
@@ -2269,8 +2481,8 @@ int nf_app_main(int argc, wchar_t** argv) {
                 }
                 // --weapon: as armas pedidas, pelo caminho de uma arma apanhada (Player_EquipWeapon) e da troca
                 // (next_weapon, a primeira da lista).
-                if (!opt.give_weapons.empty() && glb_players[0] != nullptr && glb_players[0]->data != nullptr) {
-                    BLData* gb = static_cast<BLData*>(glb_players[0]->data);
+                if (!opt.give_weapons.empty() && glb_players[presented_player()] != nullptr && glb_players[presented_player()]->data != nullptr) {
+                    BLData* gb = static_cast<BLData*>(glb_players[presented_player()]->data);
                     for (const int gw : opt.give_weapons) {
                         const int w = gw < 0 ? -gw : gw;
                         if (w <= 0 || w >= kWeaponSlots) continue;
@@ -2288,7 +2500,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                         Player_EquipWeapon(gb, int16_t(w), wd->clip);
                         gb->ammo[wd->ammo_type] = 100;
                     }
-                    if (opt.give_weapons.front() > 0) anim_of(glb_players[0])->next_weapon = int8_t(opt.give_weapons.front());
+                    if (opt.give_weapons.front() > 0) anim_of(glb_players[presented_player()])->next_weapon = int8_t(opt.give_weapons.front());
                 }
             }
             start_pending_level();
@@ -2433,14 +2645,14 @@ int nf_app_main(int argc, wchar_t** argv) {
 
             // Com --screenshot a entrada é ignorada: a janela aparece na frente e um clique ou uma tecla
             // mudaria a captura (o jogador recebe só as teclas de --hold e --use).
-            viewer_tag* const view0 = glb_viewer[0];
-            bool free_cam = prefer_free_cam || glb_players[0] == nullptr;
+            viewer_tag* const view0 = glb_viewer[presented_player()];
+            bool free_cam = prefer_free_cam || glb_players[presented_player()] == nullptr;
             bool want_shot = false;
             float mdx = 0.0f, mdy = 0.0f, wheel = 0.0f;
             g_psi_keyboard_mouse.active = false;
             nf::g_pad_enabled = scripted || window.focused();
             // --open-menu-page: a pausa e a página pedida, meio segundo depois da carga.
-            if (opt.open_menu_page != 0 && !menu_page_opened && glb_players[0] != nullptr &&
+            if (opt.open_menu_page != 0 && !menu_page_opened && glb_players[presented_player()] != nullptr &&
                 GameState.ticks - loaded_frame >= 30 && MenuManager_GetStatus() == 0) {
                 menu_page_opened = true;
                 MenuManager_Create(0x80000002u, 0x4000004b, 0, 0, 0x1e, 1, 3);
@@ -2463,7 +2675,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             }
             // Só do PC: com um menu aberto, o mouse fica solto e o cursor do Windows aparece enquanto o mouse é
             // usado (engine/menu_mouse.h); fechado o menu, a captura volta.
-            const bool menu_open = MenuManager_GetStatus() != 0;
+            const bool menu_open = MenuManager_GetStatus() != 0 || modern.arena_results_active();
             g_psi_keyboard_mouse.cursor_inside = false;
             g_psi_keyboard_mouse.view_width = renderer.width();
             g_psi_keyboard_mouse.view_height = renderer.height();
@@ -2494,7 +2706,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                     prefer_free_cam = !prefer_free_cam;
                     // A câmera livre começa onde o jogador está olhando.
                     if (prefer_free_cam && !free_cam && view0 != nullptr) cam.from_matrix(view0->camera);
-                    free_cam = prefer_free_cam || glb_players[0] == nullptr;
+                    free_cam = prefer_free_cam || glb_players[presented_player()] == nullptr;
                 }
                 const bool space = window.key_pressed(key::Space);
                 want_shot = window.key_pressed(key::F12);
@@ -2523,7 +2735,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 wheel = window.take_wheel();
                 // Um menu aberto (pausa, fim de missão, menu principal) recebe o teclado também na câmera
                 // livre (o menu principal não tem jogador).
-                if (!free_cam || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0) {
+                if (!free_cam || menu_open || BGFMVPlaying != 0) {
                     // O jogador: o estado do teclado e o mouse vão para o psiInput (lidos a cada tick). Num menu
                     // o mouse está solto e o teclado vale do mesmo jeito; num filme também (Start o pula: o GF_MOVIE
                     // das missões não tem jogador nem menu).
@@ -2537,7 +2749,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                     use_door_in_front(cam);
                 }
             }
-            if (scripted && (glb_players[0] != nullptr || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0)) {
+            if (scripted && (glb_players[presented_player()] != nullptr || MenuManager_GetStatus() != 0 || BGFMVPlaying != 0)) {
                 // Capturas: só o roteiro de --input, e E nos primeiros ticks com --use (também com a
                 // câmera livre, para filmar o jogador de fora).
                 g_psi_keyboard_mouse.active = true;
@@ -2633,7 +2845,28 @@ int nf_app_main(int argc, wchar_t** argv) {
                 }
                 // As telas Modern seguem os menus do jogo (a pausa, o fim de missão, o resultado) e só abrem com o
                 // estilo Modern em vigor.
-                modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern);
+                modern.frame(ui_dt, mi, video.live().menu_style == nf::MenuStyle::Modern, d3d9 == nullptr);
+                using ArenaResultAction = nf::ui::ArenaResults::Action;
+                const auto result_action = modern.take_arena_result_action();
+                if (result_action == ArenaResultAction::Replay) {
+                    request_level(level_index, 1, true, nf::solo_arena::rules());
+                } else if (result_action == ArenaResultAction::MatchOptions || result_action == ArenaResultAction::MainMenu) {
+                    const auto front = std::find(levels.begin(), levels.end(), "07000048");
+                    if (front != levels.end()) {
+                        if (result_action == ArenaResultAction::MatchOptions) {
+                            modern.resume_arena_setup({GameState.level_file, nf::solo_arena::rules()});
+                        }
+                        GameState.menu_page = kMmFeMain;
+                        request_level(size_t(front - levels.begin()), 1);
+                    }
+                }
+                const auto arena = modern.take_arena();
+                if (arena.level != 0) {
+                    char hash[9];
+                    std::snprintf(hash, sizeof(hash), "%08x", arena.level);
+                    const auto it = std::find(levels.begin(), levels.end(), hash);
+                    if (it != levels.end()) request_level(size_t(it - levels.begin()), 1, true, arena.rules);
+                }
                 // A roda de armas (engine/weapon_wheel.h): o comando seguro (o teclado e o controle da tabela de teclas),
                 // o movimento do mouse deste quadro (aberta, ele é dela: não chega ao jogo) e o analógico direito. Só com o
                 // Direct2D dos menus Modern (o desenho dela) e fora do caminho do Direct3D 9.
@@ -2653,7 +2886,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                         sx = std::clamp(float(wp->rx) / 32767.0f, -1.0f, 1.0f);
                         sy = std::clamp(float(wp->ry) / 32767.0f, -1.0f, 1.0f);
                     }
-                    g_wheel.frame(ui_dt, held, wdx, wdy, sx, sy, glb_players[0]);
+                    g_wheel.frame(ui_dt, held, wdx, wdy, sx, sy, glb_players[presented_player()]);
                     if (g_wheel.open()) {
                         g_psi_keyboard_mouse.look_dx = 0.0f;
                         g_psi_keyboard_mouse.look_dy = 0.0f;
@@ -2695,7 +2928,7 @@ int nf_app_main(int argc, wchar_t** argv) {
             const auto zoomed_fov = [&](float fov_deg) {
                 float z = view0 != nullptr ? view0->lod_scale : 1.0f;
                 if (!(z >= 1.0f)) z = 1.0f;
-                z = std::min(z, 64.0f) * ads_view_zoom();
+                z = std::min(z, 64.0f) * ads_view_zoom(presented_player());
                 if (z <= 1.0f) return fov_deg;
                 return XMConvertToDegrees(2.0f * nf::fm::atan(nf::fm::tan(XMConvertToRadians(fov_deg) * 0.5f) / z));
             };
@@ -2708,13 +2941,13 @@ int nf_app_main(int argc, wchar_t** argv) {
             if (view0 != nullptr && free_cam) {
                 // Só no port: na câmera livre o corpo do jogador aparece (o jogo o esconde da câmera
                 // dele; Player_Update volta a esconder a cada tick).
-                if (glb_players[0] != nullptr) View_SetDrawInAllViews(glb_players[0]);
+                if (glb_players[presented_player()] != nullptr) View_SetDrawInAllViews(glb_players[presented_player()]);
                 set_game_camera(view0, cam, fov, aspect);
                 const auto updater = view0->updater;
                 view0->updater = nullptr;
-                Camera_Update(0);
+                Camera_Update(uint16_t(presented_player()));
                 view0->updater = updater;
-                Camera_CheckLocation(0);
+                Camera_CheckLocation(uint16_t(presented_player()));
             } else if (view0 != nullptr) {
                 view0->fov = XMConvertToRadians(fov);
                 view0->aspect = aspect;
@@ -2736,7 +2969,7 @@ int nf_app_main(int argc, wchar_t** argv) {
                 Game_Draw();
                 tick_screen_blur = g_psi_frame.screen_blur;
                 tick_to_draw = false;
-                gfx.collect_frame(scene_cam != nullptr ? scene_cam : glb_viewer[0], draws);
+                gfx.collect_frame(scene_cam != nullptr ? scene_cam : glb_viewer[presented_player()], draws);
                 ui_hd.after_collect(renderer);
                 frame_ready = true;
                 if (interp_mode) {
@@ -2810,12 +3043,12 @@ int nf_app_main(int argc, wchar_t** argv) {
                 // Player_Update o aplicará), na câmera e nos desenhos presos a ela (a lista 2: a arma e o clarão). Só
                 // jogando em primeira pessoa, sem câmera de script, sem menu e com o jogador olhando pelo mouse.
                 if (vs.instant_mouse_look && !free_cam && scene_cam == nullptr && MenuManager_GetStatus() == 0 &&
-                    glb_players[0] != nullptr) {
+                    glb_players[presented_player()] != nullptr) {
                     bool yaw_ok = false, pitch_ok = false, aiming = false;
                     float zoom = 1.0f;
-                    if (Player_PortMouseLookGate(glb_players[0], &yaw_ok, &pitch_ok, &aiming, &zoom)) {
+                    if (Player_PortMouseLookGate(glb_players[presented_player()], &yaw_ok, &pitch_ok, &aiming, &zoom)) {
                         float py = 0.0f, pp = 0.0f;
-                        psiInput_PeekMouseLook(0, &py, &pp, aiming, zoom);
+                        psiInput_PeekMouseLook(presented_player(), &py, &pp, aiming, zoom);
                         const float rest = interp.cut() ? 0.0f : 1.0f - std::clamp(alpha, 0.0f, 1.0f);
                         const float dyaw = (yaw_ok ? py : 0.0f) + rest * rec_mouse_yaw;
                         const float dpitch = (pitch_ok ? pp : 0.0f) + rest * rec_mouse_pitch;
@@ -2901,11 +3134,18 @@ int nf_app_main(int argc, wchar_t** argv) {
                 float keep = 1.0f - fresh;
                 if (keep > 0.0f) keep = nf::fm::pow(keep, std::max(0.0f, dt * 60.0f));
                 renderer.screen_blur(keep);
+                if (modern.available() && !menu_open && scene_cam == nullptr && nf::solo_arena::active() &&
+                    !nf::solo_arena::finished() && nf::solo_arena::rules().team_id) {
+                    const auto canvas = nf::ui::make_canvas(renderer.width(), renderer.height());
+                    nf::ui::DrawList ids;
+                    draw_team_ids(ids, canvas, frame, {shown.m[12], shown.m[13], shown.m[14], 1.0f});
+                    if (!ids.cmds.empty()) renderer.draw_modern(ids, canvas);
+                }
                 // Só do PC: numa janela mais larga que 4:3, uma luneta do HUD (as panes 6, 11, 17, 18 e 19, que no PS2 cobrem
                 // a tela inteira, aqui a área 4:3 em peças) ganha faixas pretas dos lados: com o zoom agora desenhado, o mundo
                 // aproximado apareceria fora dela. Fora de uma cena com câmera.
-                if (modern.available() && scene_cam == nullptr && glb_players[0] != nullptr && glb_players[0]->data != nullptr) {
-                    const auto* hb = static_cast<const BLData*>(glb_players[0]->data);
+                if (modern.available() && scene_cam == nullptr && glb_players[presented_player()] != nullptr && glb_players[presented_player()]->data != nullptr) {
+                    const auto* hb = static_cast<const BLData*>(glb_players[presented_player()]->data);
                     const auto* hud = static_cast<const HUDINFO_tag*>(hb->hud);
                     bool scope = false;
                     for (const uint32_t pane : {kHudSight, kHudCamera, kHudOICW, kHudRonin, kHudLaser}) {
@@ -2940,6 +3180,13 @@ int nf_app_main(int argc, wchar_t** argv) {
                     }
                     modern.draw_wheel(nf::ui::make_wheel_view(g_wheel, wkey, wglyph), frame);
                 }
+            }
+            if (modern.available() && d3d9 == nullptr && !menu_open && nf::solo_arena::active() &&
+                !nf::solo_arena::finished()) {
+                const auto canvas = nf::ui::make_canvas(renderer.width(), renderer.height());
+                nf::ui::DrawList hud;
+                nf::ui::draw_arena_status(hud, canvas, modern.tokens(), nf::solo_arena::round());
+                if (!hud.cmds.empty()) renderer.draw_modern(hud, canvas);
             }
             renderer.gpu_frame_end();
             if (bench.started) {

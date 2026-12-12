@@ -20,4 +20,7 @@ namespace nf {
 // fora (sem exceção).
 std::map<uint32_t, Texture> decode_pack_images(ByteView pak, const std::vector<uint32_t>& want);
 
+// A side-view silhouette of a rigid pickup model. An empty texture indicates a missing mesh.
+Texture decode_pickup_thumbnail(ByteView pak, uint32_t entity_hash);
+
 }  // namespace nf

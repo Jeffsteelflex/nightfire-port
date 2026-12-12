@@ -276,6 +276,7 @@ void Player_InShadow(BLData* b, obj_tag* obj);
 void Player_SetHealth(BLData* b, float health);
 void Player_SetFlashBang(BLData* b, float ticks, uint8_t level);  // o clarão: borrão e esmaecimento branco
 // Dano e morte (player.cpp).
+float Player_MultiplayerDamage(float damage, int16_t location);
 void Player_HandlePain(obj_tag* obj, BLData* b, float damage, uint16_t type, int16_t location);
 uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type);
 void Player_HandleDeath(obj_tag* obj);

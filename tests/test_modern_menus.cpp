@@ -26,6 +26,7 @@
 #include "engine/text.h"
 #include "engine/txt.h"
 #include "platform/input_bindings.h"
+#include "platform/keys.h"
 #include "platform/psi.h"
 #include "platform/psi_input.h"
 #include "platform/video_settings.h"
@@ -573,6 +574,32 @@ TEST(modern_pause_tabs_follow_the_game_tabs) {
     mp.open(ms);
     frames(mp, ms);
     CHECK(mp.tabs().size() == 5 && mp.tabs()[3] == PauseScreen::Tab::Score && mp.tabs()[4] == PauseScreen::Tab::Options);
+}
+
+TEST(modern_multiplayer_pause_enter_selects_restart_or_quit) {
+    VideoFixture v;
+    const MmSnapshot s = pause_snapshot(true);
+    const Canvas canvas = make_canvas(1280, 720);
+    for (int row : {1, 2}) {
+        menu_modern_debug_power_on();
+        PauseScreen p;
+        p.open(s);
+        frames(p, s, 2);
+        for (int i = 0; i < row; ++i) {
+            p.command(Nav::Down);
+            frames(p, s);
+        }
+        CHECK(p.menu_focus() == row);
+        bool keys[256]{};
+        keys[nf::key::Return] = true;
+        UiInput input{};
+        input.keys = keys;
+        p.frame(1.0f / 60.0f, input, s, canvas, kMeasure);
+        CHECK(queued(MmRequest{MmAction::Pick, kMmPauseControls, kMmTagMain, row}));
+        CHECK(queued(MmRequest{MmAction::Press, kMmSelect, 0, 0}));
+        CHECK(!queued(MmRequest{MmAction::Press, kMmStart, 0, 0}));
+    }
+    menu_modern_debug_power_on();
 }
 
 TEST(modern_pause_rows_and_confirmation_map_to_the_game_events) {

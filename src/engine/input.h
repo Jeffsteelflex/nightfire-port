@@ -19,6 +19,7 @@ enum : uint32_t {
     kActJump = 7,         // triângulo
     kActCrouch = 8,       // X
     kActFire = 9,         // R1
+    kActFireMode = 12,    // alterna o modo de tiro ou dispara foguetes do miniveículo
     kActUse = 14,         // quadrado ou R2: usar (Player_Activate) ou recarregar
     kActAimMode = 19,     // L1
     kActMenuStart = 25,   // jogador 0: Start ou X
@@ -81,6 +82,10 @@ void Input_Init();
 // Descongela o jogo, zera as ações e refaz ComboKeysList (no heap do jogo: precisa de Mem_Init antes).
 void Input_Ready();
 void Input_Update();
+// Fonte opcional de ações por jogador, aplicada antes das curvas e dos estados de botão.
+// A fonte recebe kActionCount valores e pode substituir a entrada da plataforma.
+using InputActionSource = void (*)(int player, float* actions);
+void Input_SetActionSource(InputActionSource source);
 uint16_t Input_Action(int16_t player, uint32_t action, uint16_t mask);
 float Input_Actionf(int16_t player, uint32_t action, uint16_t mask);
 void Input_ClearAction(int16_t player, uint32_t action);

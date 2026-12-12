@@ -1550,8 +1550,8 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
   `psiDoBootupCheck`) > 0x40000032 intro movies (`P_INTRO_Handler`) > 0x40000009 Press START (`P_START_Handler`; the
   legal text and 240 ticks without input the first time; 45 s idle shows 0x40000035, `P_ATTRACT_Handler`) > 0x4000004a
   (`P_PARISENUM_Handler`: looks for a profile on the card) > 0x40000043 (`P_ESTHERO_Handler`, a movie) > 0x40000002
-  main menu (`P_MAIN_Handler`; `C_GONIGHTFIRE` 0x40000025, `C_GOCODENAMES` 0x4000001b, `C_GOMULTIPLAYER` a port-only
-  "not available yet" box, `PcText::FeMultiplayer`). Campaign: 0x40000025 codename wheel (`P_NFSELECT`, `C_SBNFCN`: 0
+  main menu (`P_MAIN_Handler`, `C_GONIGHTFIRE` 0x40000025, `C_GOCODENAMES` 0x4000001b, and
+  `C_GOMULTIPLAYER` opening the port's Arena setup). Campaign: 0x40000025 codename wheel (`P_NFSELECT`, `C_SBNFCN`: 0
   "New Codename" > the keyboard, 1 "Play without saving" > the warning box 9 > OK, 2+ a card codename, read with
   `LS_Load`) > 0x40000023 difficulty (`P_NFDFCTY`, `C_SBNFDFCTY`: `GameState.difficulty` from the `difficulty`
   table) > 0x4000001c mission map (`P_NFMAP`, `C_SBNFMAP`: `sp_level` wheel; a mission sets `GameState.load_file`,
@@ -1578,7 +1578,8 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
   `psiLaunchDriving` (a stub) `GameFlow_Main` calls `Menu_PortDrivingSkipped` (port-only): the mission counts as done
   without a medal (`Menu_SetLevelBonus(level, 5, 0)`, the next one unlocked) and the front end reloads on the map
   with a notice box (`PcText::FeDriving`). The handler table entries are filled in `kHandlers`; the rest of the
-  front end (multiplayer, `P_FMVTEST`) stays null. The dossier and the cheats: see "Dossier and cheats". `main.cpp` skips video frames during
+  front end (the original multiplayer setup pages and `P_FMVTEST`) stays null. See "Dossier and cheats".
+  `main.cpp` skips video frames during
   `GF_LOAD_MAP` (the previous level's structures are gone; in 07000048 `glb_viewer` is only cleared at load step 3).
   Tests: `tests/test_frontend.cpp`.
 - Dossier and cheats (`engine/menu_dossier.h`, `engine/menu_cheats.h`, header comments; docs/engine.md "O dossiê" and
@@ -2448,6 +2449,15 @@ Regenerate the analysis inputs after Ghidra changes: `ExportAllCalls.java` → `
 ## Status (update this section with every milestone)
 
 Done:
+- Solo arena (`--solo-arena <hash>`): Multiplayer opens a setup flow for player count, map, scenario, character,
+  and match options. The map, scenario, and character entries come from the PS2 disc. The playable solo Arena
+  path supports up to four bots from the disc’s roster, spawn rules, health settings, a score limit, damage
+  modifiers, weapon sets, grapple, and the console radar and kill/death counters. Seven arenas support bots and Ravine
+  opens for exploration. Restart and Quit work after the round ends. See the
+  [Arena setup guide](docs/solo-arena-plan.md#multiplayer-setup) for player instructions and open issues.
+- Arena participant model: four stable human slots and four bot slots, explicit teams, shared player lifecycle,
+  and a separate local presentation slot. The regular setup menu configures one human. The disc-backed participant
+  probe (`nf_loader_check <disc> --arena-participants`) exercises multiple human bodies with scripted input.
 - Formats: `FILES.BIN`, level packs, map items, textures, static and skinned geometry, placement,
   object types, skeletons, skins, animation sequences, loadable sections (NIS cutscenes), level catalog.
 - Exporters: levels, characters (with skeleton), animation libraries to glTF; web viewer.
@@ -2866,7 +2876,7 @@ Done:
   07000001 with `--no-subtitles`: Subtitles on in the pause and the intro NIS shows "Ah, Mr. Bond - at last..."); the
   Original page's INTERFACE tab got the subtitles row too.
   The front end's single-player path is Modern too: the game's title art with "Press the START button" and the legal
-  text; the main menu with the game's logo (NIGHTFIRE, MULTIPLAYER with the game's "not available yet" box,
+  text; the main menu with the game's logo (NIGHTFIRE, MULTIPLAYER opening the Arena setup,
   CODENAMES, OPTIONS, QUIT GAME with a confirmation); the codename lists, the difficulty and the mission map (locked
   missions with the padlock, driving ones marked, the best medal, the mission picture, the DOSSIER tab); the codename
   menu opening the Modern options at CONTROLLER / GAMEPLAY / AUDIO; a codename typed on the PC keyboard or picked on a
@@ -3784,10 +3794,11 @@ Known gaps / next steps (agreed order: 1 next, then the rest):
    pad Start/A: action 0x19 -> `Script_FFwd`), are done; a dedicated "skip" binding is not (the game reads the Start
    action, so the pause key skips).
 6. (`hashtable_*` is done: all 14 functions of the ELF carry `[decomp]`.)
-   HUD and mission leftovers: multiplayer panes and the
-   radar are ported but unexercised (`MP_*` stubs).
-   Menu leftovers: the front end's other handlers (null entries in `kHandlers`, counted as stubs): multiplayer
-   (`P_MP*`, `C_SBMP*`, `C_RBMP*`, `C_SBBOTS`, `C_MPDBG`), `P_FMVTEST`; the driving missions (DRIVING.ELF; the port skips them; study and plan in docs/driving.md); the language page's display branch is
+   Solo Arena exercises the radar and the individual kill and death counters. Team and objective scenario HUD
+   behavior still needs testing when those scenarios are playable.
+   The port's Arena setup bypasses the original multiplayer handlers (`P_MP*`, `C_SBMP*`, `C_RBMP*`, `C_SBBOTS`,
+   `C_MPDBG`). Other menu leftovers include `P_FMVTEST` and the driving missions (see docs/driving.md).
+   The language page's display branch is
    ported but never shown in the US version; the debug "Previews" plays only the scripts loaded in the current level, like the original;
    the stats' callers outside the ported code (`GT_Update` shots, `Copter_Update` hits, `BOT_*` health, the
    DRIVING.ELF exchange `Boot_*PTPData`), the
@@ -3823,7 +3834,7 @@ Known gaps / next steps (agreed order: 1 next, then the rest):
    layer (see "HD 2D layer"). Left: prompts in the original 2D (still the PS2 symbols of 0x03000075: would
    need new symbol textures or text fallbacks); a physical pad test (only the
    scripted pad was exercised: XInput reading, rumble strength feel, the disconnect page with a real
-   unplug); pads for players 1-3 (slot 4 is read but multiplayer is not ported; no multitap); DualShock/
+   unplug); pads for additional local players (Arena supports one human, and multitap is pending); DualShock/
    DualSense through raw HID (XInput only sees Xbox-compatible pads); `Input_Check4Combo` (cheat combos; `Input_Ready`
    now builds its `ComboKeysList` at every load, empty); the main.cpp debug keys (F2-F4, F12, PgUp/PgDn are refused
    by the capture; V, H, P, T are not and still toggle their debug views when bound); a rebinding entry for

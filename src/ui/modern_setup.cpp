@@ -61,7 +61,8 @@ bool is_dropdown(SetupScreen::Row r) {
     return r == SetupScreen::Row::Resolution || r == SetupScreen::Row::WindowMode || r == SetupScreen::Row::MenuStyle;
 }
 bool is_toggle(SetupScreen::Row r) {
-    return r == SetupScreen::Row::VSync || r == SetupScreen::Row::HdUi || r == SetupScreen::Row::ShowAtStartup;
+    using Row = SetupScreen::Row;
+    return r == Row::VSync || r == Row::HdUi || r == Row::ShowAtStartup || r == Row::SkipIntroVideos;
 }
 
 // As ações da barra de baixo (o clique).
@@ -79,6 +80,7 @@ const char* row_name(SetupScreen::Row r) {
         case SetupScreen::Row::MenuStyle: return "estilo";
         case SetupScreen::Row::HdUi: return "hd";
         case SetupScreen::Row::ShowAtStartup: return "mostrar";
+        case SetupScreen::Row::SkipIntroVideos: return "pular_intro";
         case SetupScreen::Row::Play: return "jogar";
         case SetupScreen::Row::Quit: return "sair";
     }
@@ -156,6 +158,10 @@ bool store_launcher_settings(const LauncherSettings& now, const LauncherSettings
         ini.set_bool("ui", "launcher", now.show_at_startup);
         wrote = true;
     }
+    if (now.skip_intro_videos != before.skip_intro_videos) {
+        ini.set_bool("ui", "skip_intro_videos", now.skip_intro_videos);
+        wrote = true;
+    }
     return wrote;
 }
 
@@ -228,6 +234,7 @@ void SetupScreen::set_rows() {
     add(Row::HdUi, PcText::LnHdUi);
     add(Row::Section, PcText::LnSecStartup);
     add(Row::ShowAtStartup, PcText::LnShowAtStartup);
+    add(Row::SkipIntroVideos, PcText::LnSkipIntroVideos);
     anims_.assign(rows_.size(), RowAnim{});
     // Uma lista aberta fecha (os índices mudaram).
     dd_row_ = -1;
@@ -517,6 +524,7 @@ bool SetupScreen::toggle_on(Row r) const {
         case Row::VSync: return settings_.video.vsync;
         case Row::HdUi: return settings_.video.hd_ui;
         case Row::ShowAtStartup: return settings_.show_at_startup;
+        case Row::SkipIntroVideos: return settings_.skip_intro_videos;
         default: return false;
     }
 }
@@ -526,6 +534,7 @@ void SetupScreen::set_toggle(Row r, bool on) {
         case Row::VSync: settings_.video.vsync = on; break;
         case Row::HdUi: settings_.video.hd_ui = on; break;
         case Row::ShowAtStartup: settings_.show_at_startup = on; break;
+        case Row::SkipIntroVideos: settings_.skip_intro_videos = on; break;
         default: break;
     }
 }
@@ -1015,6 +1024,11 @@ Description SetupScreen::description() const {
             d.body = T(PcText::LnDescShow);
             current();
             break;
+        case Row::SkipIntroVideos:
+            d.title = T(PcText::LnSkipIntroVideos);
+            d.body = T(PcText::LnDescSkipIntroVideos);
+            current();
+            break;
         case Row::Section: break;
     }
     return d;
@@ -1252,13 +1266,13 @@ std::string SetupScreen::describe() const {
     std::snprintf(buf, sizeof(buf),
                   "configuracao zona %s foco %d (%s) linhas %s pronto %d problema %d copia %d leitores %zu dialogo %d%s "
                   "escolhendo %d mouse %d lista_aberta %d opcao %d rolagem %.0f | opcoes resolucao %dx%d modo %s vsync %d "
-                  "estilo %s hd %d mostrar %d mudou %d | disco \"%s\"",
+                  "estilo %s hd %d mostrar %d mudou %d pular_intro %d | disco \"%s\"",
                   zone_ == Zone::Menu ? "menu" : "linhas", focus(), row_name(focus_row()), rows.c_str(), view_.ready ? 1 : 0,
                   view_.problem ? 1 : 0, view_.can_pack ? 1 : 0, view_.drives.size(), dialog_.open ? 1 : 0,
                   dialog_progress_ ? "(andamento)" : "", view_.picking ? 1 : 0, nav_.mouse_active ? 1 : 0, dd_row_, dd_focus_,
                   double(scroll_.value()), v.width, v.height, window_mode_name(v.window_mode), v.vsync ? 1 : 0,
                   menu_style_name(v.menu_style), v.hd_ui ? 1 : 0, settings_.show_at_startup ? 1 : 0, settings_changed() ? 1 : 0,
-                  disc.c_str());
+                  settings_.skip_intro_videos ? 1 : 0, disc.c_str());
     return buf;
 }
 

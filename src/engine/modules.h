@@ -222,9 +222,9 @@ void Menu_DisplayControllerStyle(uint8_t index, uint32_t style);      // portada
 // Assinaturas dos nomes com mangling do ELF. A camada 2D (Sprite_*, Txt_*, Text_*, Font_*) está em
 // engine/sprite.h, txt.h, text.h e font.h.
 struct RADAROBJ;
-char* MP_GetPlayerScore(uint16_t player);                  // stub: nulo
-char* MP_GetTeamScore(uint16_t team);                      // stub: nulo
-uint32_t MP_GetRadarObjects(obj_tag* obj, RADAROBJ** list);  // stub: 0
+char* MP_GetPlayerScore(uint16_t player);                 // arena solo
+char* MP_GetTeamScore(uint16_t team);                      // Team Arena
+uint32_t MP_GetRadarObjects(obj_tag* obj, RADAROBJ** list);  // arena solo
 uint32_t MP_HasEsponage(obj_tag* obj);                      // stub: 0
 uint32_t MP_HasTeamFlag(obj_tag* obj, uint16_t team);       // stub: 0
 uint32_t MP_ObjTeamHasGEObj(obj_tag* obj, uint32_t which);  // stub: 0

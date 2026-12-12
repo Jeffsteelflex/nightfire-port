@@ -53,9 +53,12 @@ The aim is to play the original game the way it was made, plus the PC features i
 - **To check on real hardware:** a physical controller (only scripted pad input is tested), and a few fog and tint
   details against the PS2.
 
+- **Multiplayer.** One local player can play Arena or Team Arena with up to four configurable bots on seven maps.
+  All eight maps can be explored solo, including Ravine. See the [Arena setup guide](docs/solo-arena-plan.md#multiplayer-setup).
+
 ### Not started or parked
 
-- Multiplayer (planned last).
+- Additional multiplayer scenarios, bot personalities, split-screen, and online play are planned.
 - The RTX Remix path (`--renderer d3d9ff`) is an early prototype and is parked.
 
 ## Requirements
@@ -114,7 +117,8 @@ another version.
    resolution, the display mode (windowed, borderless or exclusive fullscreen) and VSync, the menu style (Modern or
    Original) and the HD 2D layer; **Play** saves your changes in `nightfire.ini`, **Quit** leaves without saving.
 3. Turn **Show at startup** off to start the game directly next time; hold **Shift** while the game starts to see the
-   launcher again.
+   launcher again. Turn on **Skip intro videos** in **Startup** to skip the EA Games and MGM logos and the opening theme video.
+   **Play** saves the switch for future launches.
 4. Optional: **Single-file copy** writes one `.exe` with your game inside (about 1.8 GB) to play without the disc
    image. It contains your copy of the game: it is for you only, do not share it.
 
@@ -167,7 +171,7 @@ Default controls:
 | `src/driving` | the port of the driving missions' engine (`DRIVING.ELF`), in progress |
 | `tests/` | the unit tests and the regression checks on real data |
 | `tools/` | Python tools for the formats, plus Ghidra scripts |
-| `docs/` | the format, engine and port documentation (in Portuguese) |
+| `docs/` | format, engine and port documentation in Portuguese, plus the Arena setup guide in English |
 
 ## Credits
 

@@ -85,6 +85,13 @@ newer).
 Xbox, PlayStation (DualShock 4, DualSense) and Switch Pro controllers work (by cable or Bluetooth), without rumble.
 
 
+PLAYING ARENA
+-------------
+
+Choose Multiplayer from the main menu. Seven maps support up to four configurable bots for one local player.
+All eight maps can be explored solo, including Ravine.
+
+
 WHERE YOUR FILES ARE
 --------------------
 
@@ -118,7 +125,7 @@ NOT WORKING YET
 ---------------
 
 - The driving missions: a driving mission counts as done (without a medal) and the campaign goes on.
-- Multiplayer.
+- Other multiplayer scenarios, split-screen and online play.
 - Controller rumble on Mac.
 - Raw mouse input (the look follows macOS's mouse acceleration, see above).
 - Not checked yet: speed and image on real Mac graphics chips, Retina sharpness, 120 Hz (ProMotion) displays,

@@ -19,6 +19,7 @@
 #include "engine/memory.h"
 #include "engine/modules.h"
 #include "engine/object.h"
+#include "engine/solo_arena.h"
 #include "engine/parsemap.h"
 #include "engine/resetmap.h"
 #include "engine/trigger.h"
@@ -398,6 +399,8 @@ void Control_InheritVelocity(obj_tag* obj, obj_tag* from, float) {
 // Índice do jogador (0-3) de um objeto jogador ou personagem (bots no multijogador), ou -1.
 int32_t Control_Plr2Ind(obj_tag* obj) {
     if (obj == nullptr) return -1;
+    const int arena_slot = nf::solo_arena::agent_slot(obj);
+    if (arena_slot != nf::solo_arena::kNoAgent) return arena_slot;
     const uint8_t* data = static_cast<const uint8_t*>(obj->data);
     int32_t index;
     switch (obj->type) {
@@ -405,6 +408,7 @@ int32_t Control_Plr2Ind(obj_tag* obj) {
         case 0x11: {
             const uint8_t* drone;
             drone = nf::p32_load<const uint8_t>(data + 0xd1c);
+            if (drone == nullptr) return -1;
             int16_t i;
             std::memcpy(&i, drone + 0x75c, 2);
             index = i;

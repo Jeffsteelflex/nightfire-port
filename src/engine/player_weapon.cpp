@@ -36,10 +36,12 @@
 #include "engine/input.h"
 #include "engine/modules.h"
 #include "engine/object.h"
+#include "engine/pickup.h"
 #include "engine/player.h"
 #include "engine/player_ads.h"
 #include "engine/player_stats.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "platform/input_bindings.h"
@@ -374,6 +376,24 @@ void Player_RamSave(BLData* b) {
     std::memcpy(RamSave + 0xa18, &next, 2);
 }
 
+void Player_ResetSoloArenaLoadout(obj_tag* obj) {
+    BLData* b = bloke(obj);
+    Player_InitAmmoWeapons(obj);
+    ANIMOBJ_tag* anim = anim_of(obj);
+    anim->next_weapon = kWeaponNone;
+    const auto& rules = nf::solo_arena::rules();
+    if (rules.grapple) Player_EquipWeapon(b, 0x50, 0);
+    if (rules.assault_game() && rules.team_of(b->player) != rules.defenders()) Player_EquipWeapon(b, 0x3b, 2);
+    const int16_t starter = Pickup_WeaponForSet(rules.weapon_set, 0);
+    if (starter == 0) return;
+    const int16_t weapon = weapon_def(starter)->klass;
+    if (weapon <= 0 || weapon >= kWeaponSlots) return;
+    if (Player_EquipWeapon(b, weapon, int16_t(weapon_def(weapon)->clip * 2)) != 0) {
+        anim->next_weapon = int8_t(weapon);
+        if (weapon == 0x1a) Player_EquipAmmo(b, 0x1b, weapon_def(0x1b)->clip);
+    }
+}
+
 // [decomp] 0x001a7ef8 Player_InitWeapon
 // Alcance da mira automática pela dificuldade; cria a arma na mão (sem modelo até Player_SetWeaponAnim),
 // 32 objetos de efeito, o brilho e o objeto do clarão, todos só da câmera do jogador; e dá as armas da
@@ -477,7 +497,11 @@ void Player_InitWeapon(BLData* b, obj_tag* obj, level_tag*) {
     b->look_state = 3;
     int16_t last = VIDEO_FRAME_RATE == 50 ? 0x59 : 0x5b;
     if (mp_flag(0x180) != 0) {
-        MP_EquipPlayer(obj);
+        if (ResetMap_IsSoloArena()) {
+            Player_ResetSoloArenaLoadout(obj);
+        } else {
+            MP_EquipPlayer(obj);
+        }
         Player_CheckWeaponsLoaded(b);
         return;
     }

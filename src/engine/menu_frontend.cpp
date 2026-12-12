@@ -3,7 +3,7 @@
 // menu_frontend.h; os codinomes e o cartão estão em menu_codename.cpp.
 //
 // Divergências (comentadas nas funções):
-// - C_GOMULTIPLAYER_Handler: o multijogador não foi portado (a caixa de aviso no lugar da página 0x40000019).
+// - C_GOMULTIPLAYER_Handler: abre a lista de arenas solo do port no lugar da página 0x40000019.
 // - P_NFMAP_Handler: depois de uma missão de carro pulada (Menu_PortDrivingSkipped), a caixa de aviso.
 // - Menu_UpdateWheel: um item fora da roda (999) conta como bloqueado (o original leria além da tabela).
 // - P_NFMAP_Handler: a busca da última missão liberada para em 0 (o original desceria abaixo de sp_level).
@@ -65,6 +65,7 @@ char kSpace[] = " ";  // 0x0030d240 e 0x0030d380
 
 // Estado das páginas.
 uint8_t movie_291 = 0;            // P_ATTRACT_Handler: alterna os dois filmes
+bool skip_intro_videos = false;  // opção da tela de entrada do port
 uint32_t movie_283 = 0;           // P_INTRO_Handler: o filme da vez
 uint8_t once_295 = 0;             // P_START_Handler: o texto legal já esperou
 char legal_buf_296[0x200];        // 0x0034d0c8
@@ -77,6 +78,8 @@ uint8_t select_def_codename_327 = 0;
 // Só no port: a caixa do multijogador (C_GOMULTIPLAYER_Handler) e a da missão de carro pulada (P_NFMAP_Handler)
 // esperam a resposta para não deixá-la a outra página (Menu_UpdateOptionBox só responde uma vez).
 uint8_t port_box_main = 0;
+enum class ArenaPicker { Unavailable, Available, Requested, Open };
+ArenaPicker arena_picker = ArenaPicker::Unavailable;
 uint8_t port_driving_notice = 0;  // 1 mostrar, 2 mostrada
 constexpr uint32_t kPortBoxId = 0x60;  // id das caixas do port (os do jogo vão até 0xd)
 
@@ -259,12 +262,18 @@ int32_t C_LANGUAGE_Handler(uint8_t index, M_CONTROL* c, uint32_t, uint32_t messa
     return 1;
 }
 
+void Menu_PortSetSkipIntroVideos(bool skip) { skip_intro_videos = skip; }
+
 // [decomp] 0x00209e88 P_INTRO_Handler
 // Os dois filmes de abertura (07370048 e 07380048), um depois do outro; depois "Press START" (0x40000009).
 int32_t P_INTRO_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message, int32_t, int32_t) {
     if (message == 0x4c) {
         movie_283 = 0;
     } else if (message == 0x50) {
+        if (skip_intro_videos) {
+            Manager_SendMessage(mgr(index), 0x44, 0x40000009, 1);
+            return 1;
+        }
         if (movie_283 - 1 < 3 && !movie_finished()) return 1;
         ++movie_283;
         if (movie_283 == 1 || movie_283 == 2) {
@@ -378,6 +387,10 @@ int32_t P_ESTHERO_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message,
     if (message == 0x4c) {
         frame_count_287 = 0;
     } else if (message == 0x50) {
+        if (skip_intro_videos) {
+            __Menu_SendMessage(&mgr(index)->base, 0x44, 0x40000002, 1);
+            return 1;
+        }
         if (frame_count_287 == 1) start_movie(0x73b0048, 0xb4);
         ++frame_count_287;
         if (1 < frame_count_287 && movie_finished()) __Menu_SendMessage(&mgr(index)->base, 0x44, 0x40000002, 1);
@@ -407,7 +420,8 @@ int32_t P_MAIN_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message, in
             uint32_t id = 0;
             if (Menu_UpdateOptionBox(&id) != 0) port_box_main = 0;
         }
-        if (Menu_GetNoInputCount() == 0xa8c) Manager_SendMessage(mgr(index), 0x44, 0x40000035, 0);
+        if (arena_picker != ArenaPicker::Requested && arena_picker != ArenaPicker::Open &&
+            Menu_GetNoInputCount() == 0xa8c) Manager_SendMessage(mgr(index), 0x44, 0x40000035, 0);
     }
     return 1;
 }
@@ -430,14 +444,33 @@ int32_t C_GONIGHTFIRE_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t mess
 }
 
 // [decomp] 0x00216a78 C_GOMULTIPLAYER_Handler
-// Só no port: o multijogador (0x40000019 e as páginas dele) não foi portado; no lugar do fade e da página, a
-// caixa de mensagem do jogo com o aviso.
+// Só no port: o app abre a lista de arenas por cima do menu principal.
 int32_t C_GOMULTIPLAYER_Handler(uint8_t index, M_CONTROL*, uint32_t, uint32_t message, int32_t, int32_t) {
     if (message == 0x4b) {
-        Menu_CreateOptionBox(index, const_cast<char*>(PcText_Get(PcText::FeMultiplayer)), kPortBoxId, 1, 0);
-        port_box_main = 1;
+        if (arena_picker == ArenaPicker::Available) {
+            arena_picker = ArenaPicker::Requested;
+        } else if (arena_picker == ArenaPicker::Unavailable) {
+            Menu_CreateOptionBox(index, const_cast<char*>(PcText_Get(PcText::FeMultiplayer)), kPortBoxId, 1, 0);
+            port_box_main = 1;
+        }
     }
     return 1;
+}
+
+void Menu_PortSetArenaPicker(bool available) {
+    arena_picker = available ? ArenaPicker::Available : ArenaPicker::Unavailable;
+}
+
+bool Menu_PortTakeArenaPickerRequest() {
+    if (arena_picker != ArenaPicker::Requested) return false;
+    arena_picker = ArenaPicker::Open;
+    return true;
+}
+
+void Menu_PortCloseArenaPicker() {
+    if (arena_picker != ArenaPicker::Open) return;
+    arena_picker = ArenaPicker::Available;
+    Menu_ResetNoInputCount();
 }
 
 // [decomp] 0x00216b38 C_GOCODENAMES_Handler

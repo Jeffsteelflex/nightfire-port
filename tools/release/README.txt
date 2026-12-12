@@ -62,8 +62,9 @@ GOOD TO KNOW
 ------------
 
 - Movies play with Windows' own MPEG-2 decoder when it is installed, and with the port's own decoder otherwise.
-- The driving missions and multiplayer are not ported yet: a driving mission counts as done (without a medal) and the
-  campaign goes on.
+- The campaign skips driving missions and marks them complete without a medal.
+- Multiplayer opens Arena for one local player. Seven maps support up to four configurable bots. All eight maps,
+  including Ravine, can be explored without bots. Other scenarios, split-screen and online play are planned.
 - Command line, for advanced users:
     nightfire.exe --disc "D:\Games\007 - Nightfire (USA).iso"     use this disc (an .iso, a folder or a drive)
     nightfire.exe --launcher                                       show the launcher (any other argument skips it)

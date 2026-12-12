@@ -4,6 +4,8 @@
 #include "platform/fmath.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -13,6 +15,8 @@
 #include "engine/gameflow.h"
 #include "engine/player.h"
 #include "engine/player_weapon.h"
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "platform/pc_gameplay.h"
 #include "platform/psi_input.h"
@@ -26,7 +30,7 @@ const AdsSightEntry kAdsSights[] = {
 };
 constexpr int kAdsSightCount = int(sizeof(kAdsSights) / sizeof(kAdsSights[0]));
 
-// O estado do jogador 0.
+// O estado da pose é mantido por jogador.
 struct State {
     const obj_tag* player = nullptr;
     float t = 0.0f;               // 0 quadril, 1 mira (linear no tempo)
@@ -34,9 +38,11 @@ struct State {
     const AdsSightEntry* entry = nullptr;  // a linha da arma na pose (a da saída, ao recarregar ou trocar)
     bool fixed = false;           // a mira presa no centro no último tick
     bool active = false;          // o estilo moderno valia no último tick
-    int device_override = -1;
 };
-State g;
+std::array<State, nf::solo_arena::kMaxHumans> states;
+int device_override = -1;
+
+State& state(int player) { return states[nf::solo_arena::human_slot(player) ? player : 0]; }
 
 constexpr float kBlendTicks = 10.0f;  // ~0,17 s a 60 Hz
 constexpr float kSwayInAds = 0.25f;
@@ -65,7 +71,13 @@ void norm3(float* v) {
     }
 }
 
-int current_device() { return g.device_override >= 0 ? g.device_override : psiInput_ActiveDevice(); }
+int current_device() {
+    if (device_override >= 0) return device_override;
+    // Uma partida com vários humanos usa a mesma escolha automática para todos.
+    if (ResetMap_IsSoloArena() &&
+        std::popcount(nf::solo_arena::rules().occupied_slots() & nf::solo_arena::kHumanMask) > 1) return 1;
+    return psiInput_ActiveDevice();
+}
 
 bool modern_now() { return ads_modern_for(ads_style(), current_device()); }
 
@@ -123,7 +135,7 @@ bool ads_modern_for(AimStyle s, int device) {
 
 void ads_set_style(AimStyle s) { nf::pc_gameplay().aim_style = uint8_t(s); }
 AimStyle ads_style() { return AimStyle(std::min<uint8_t>(nf::pc_gameplay().aim_style, 2)); }
-void ads_set_device_override(int device) { g.device_override = device; }
+void ads_set_device_override(int device) { device_override = device; }
 
 bool ads_arm_skeleton(const uint8_t* parents, uint32_t bones) {
     if (parents == nullptr || bones < 38) return false;
@@ -291,35 +303,36 @@ float ads_ease(float t) {
 
 // ---- o estado ----
 
-float ads_weight() { return ads_ease(g.t); }
-float ads_view_zoom() { return g.view_zoom; }
+float ads_weight(int player) { return ads_ease(state(player).t); }
+float ads_view_zoom(int player) { return state(player).view_zoom; }
 
 float ads_effective_zoom(const BLData* b) {
     const float game = b != nullptr ? b->zoom : 1.0f;
-    return game * g.view_zoom;
+    return game * ads_view_zoom(b != nullptr ? b->player : 0);
 }
 
 bool ads_fixed_crosshair(obj_tag* obj) {
     if (obj == nullptr || obj->data == nullptr) return false;
     const BLData* b = static_cast<const BLData*>(obj->data);
-    if (b->player != 0 || !modern_now()) return false;
+    if (!nf::solo_arena::human_slot(b->player) || !modern_now()) return false;
     return fixed_weapon(obj);
 }
 
-bool ads_hide_crosshair(const BLData* b) { return b != nullptr && b->player == 0 && ads_weight() > 0.5f; }
+bool ads_hide_crosshair(const BLData* b) { return b != nullptr && ads_weight(b->player) > 0.5f; }
 
 bool ads_move_while_aiming(obj_tag* obj) {
     if (obj == nullptr || obj->data == nullptr) return false;
     const BLData* b = static_cast<const BLData*>(obj->data);
-    return b->player == 0 && modern_now();
+    return nf::solo_arena::human_slot(b->player) && modern_now();
 }
 
 void ads_tick(obj_tag* player, const _VECTOR* sway) {
     if (player == nullptr || player->data == nullptr) return;
     BLData* b = static_cast<BLData*>(player->data);
-    if (b->player != 0 || b->gun == nullptr) return;
+    if (!nf::solo_arena::human_slot(b->player) || b->gun == nullptr) return;
+    State& g = state(b->player);
     if (g.player != player) {
-        g = State{player, 0.0f, 1.0f, nullptr, false, false, g.device_override};
+        g = State{.player = player};
     }
     ANIMOBJ_tag* anim = anim_of(player);
     obj_tag* gun = b->gun;
@@ -368,9 +381,11 @@ void ads_tick(obj_tag* player, const _VECTOR* sway) {
 }
 
 void ads_pose_arms(obj_tag* player) {
-    if (player == nullptr || player->data == nullptr || player != g.player) return;
+    if (player == nullptr || player->data == nullptr) return;
     BLData* b = static_cast<BLData*>(player->data);
-    const float w = ads_weight();
+    const State& g = state(b->player);
+    if (player != g.player) return;
+    const float w = ads_weight(b->player);
     if (w <= 0.0f || b->gun == nullptr || b->gun->sphere_src == nullptr) return;
     ANIMOBJ_tag* ga = anim_of(b->gun);
     const ANIMSKIN_tag* skin = ga->skin;
@@ -390,20 +405,19 @@ void ads_pose_arms(obj_tag* player) {
 }
 
 int ads_describe(char* out, unsigned size) {
+    const int player = ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : 0;
+    const State& g = state(player);
     const int w = g.entry != nullptr ? int(g.entry->skin & 0xffff) : -1;
     return std::snprintf(out, size, "ads estilo %s aparelho %d moderno %d fixa %d peso %.3f zoom %.3f pele %x linha %d",
                          ads_aim_style_name(ads_style()), current_device(), g.active ? 1 : 0, g.fixed ? 1 : 0,
-                         double(ads_weight()), double(g.view_zoom), w,
+                         double(ads_weight(player)), double(g.view_zoom), w,
                          g.entry != nullptr ? int(g.entry->quality) : 0);
 }
 
-void ads_reset() {
-    const int dev = g.device_override;
-    g = State{};
-    g.device_override = dev;
-}
+void ads_reset(int player) { state(player) = {}; }
 
 void ads_debug_power_on() {
-    g = State{};
+    states = {};
+    device_override = -1;
     g_extra_entry = nullptr;
 }

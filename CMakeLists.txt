@@ -274,6 +274,15 @@ add_library(nf_engine STATIC
     src/engine/bullet.cpp
     src/engine/view.cpp
     src/engine/player.cpp
+    src/engine/solo_arena.cpp
+    src/engine/arena_bots.cpp
+    src/engine/arena_objective.cpp
+    src/engine/arena_assault.cpp
+    src/engine/arena_goldeneye.cpp
+    src/engine/arena_flags.cpp
+    src/engine/arena_espionage.cpp
+    src/engine/arena_hill.cpp
+    src/engine/arena_uplink.cpp
     src/engine/player_weapon.cpp
     src/engine/player_ads.cpp
     src/engine/weapon_wheel.cpp
@@ -286,6 +295,7 @@ add_library(nf_engine STATIC
     src/engine/weather.cpp
     src/engine/scenery.cpp
     src/engine/gunimp.cpp
+    src/engine/mini_vehicle.cpp
     src/engine/space_station.cpp
     src/engine/turret.cpp
     src/engine/copter.cpp
@@ -398,6 +408,8 @@ add_library(nf_ui_modern STATIC
     src/ui/modern_pause.cpp
     src/ui/modern_end.cpp
     src/ui/modern_front.cpp
+    src/ui/arena_setup.cpp
+    src/ui/arena_results.cpp
     src/ui/modern_dossier.cpp
     src/ui/modern_wheel.cpp
     src/ui/modern_setup.cpp
@@ -597,6 +609,7 @@ add_executable(nf_tests
     tests/test_game.cpp
     tests/test_texture_pack.cpp
     tests/test_player.cpp
+    tests/test_solo_arena.cpp
     tests/test_traverse.cpp
     tests/test_ssys.cpp
     tests/test_turret.cpp
@@ -643,6 +656,7 @@ add_executable(nf_tests
     tests/test_modern_menus.cpp
     tests/test_frontend.cpp
     tests/test_modern_front.cpp
+    tests/test_arena_setup.cpp
     tests/test_modern_dossier.cpp
     tests/test_options_pages.cpp
     tests/test_movie.cpp

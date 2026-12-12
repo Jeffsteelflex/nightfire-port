@@ -27,6 +27,7 @@
 #include "engine/player_weapon.h"
 #include "engine/player_stats.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "engine/weapons.h"
@@ -85,6 +86,9 @@ void define_weapons() {
         d->zoom_max = 4.0f;
         set_u32(w, 0x80, kGunItem);
     }
+    weapon_def(0x50)->klass = 0x50;
+    weapon_def(0x50)->selectable = 1;
+    weapon_def(0x50)->skin = kGunSkin;
     weapon_def(1)->klass = 1;
     weapon_def(1)->selectable = 1;
     const int16_t max = 50;
@@ -126,7 +130,7 @@ struct PickupWorld {
     obj_tag* player = nullptr;
     BLData* b = nullptr;
     level_tag level{};
-    PickupWorld() {
+    explicit PickupWorld(uint32_t arena = 0, int weapon_set = 0) {
         psiMemHeapSize = 2u << 20;
         PtrHeap = nullptr;
         Mem_Init();
@@ -166,6 +170,15 @@ struct PickupWorld {
         std::memset(MPSettings, 0, sizeof(MPSettings));
         const uint32_t one_player = 1;
         std::memcpy(MPSettings + 0x1ac, &one_player, 4);
+        ResetMap_SetSoloArena(arena);
+        if (arena != 0) {
+            PickupMatrix[0] = 0x33;
+            PickupMatrix[kPickupSlotsPerSet] = 2;
+            PickupMatrix[kPickupSlotsPerSet + 1] = 0x33;
+            nf::solo_arena::configure({.weapon_set = weapon_set});
+            GameState.level_file = arena;
+            std::memcpy(MPSettings + 0x180, &one_player, 4);
+        }
         std::memset(&g_psi_keyboard_mouse, 0, sizeof(g_psi_keyboard_mouse));
         Input_Init();
         GS_SetRefreshRate(60, 60);
@@ -183,13 +196,18 @@ struct PickupWorld {
         player = Player_Init(0, &pos, &rot, &level);
         b = player != nullptr ? bloke_of(player) : nullptr;
         if (b != nullptr) {
-            Player_InitAmmoWeapons(player);
+            if (arena == 0) Player_InitAmmoWeapons(player);
             WldGravity = {0.0f, -9.8f, 0.0f, 0.0f};
         }
         pending_reset();
         g_sound_stats = SoundStats{};
     }
     // Põe o jogador com o quadril em (x, 1.1, z), como de pé no piso.
+    ~PickupWorld() {
+        ResetMap_SetSoloArena(0);
+        nf::solo_arena::configure({});
+    }
+
     void stand(float x, float z) {
         player->pos = {x, 1.1f, z, 1.0f};
         Control_BuildWorldSph(player);
@@ -338,6 +356,32 @@ TEST(pickup_simple_filters_weapons) {
     // Sem modelo de item (weapon_data +0x80 não registrado): nada.
     set_u32(0x33, 0x80, 0x2000501);
     CHECK(Pickup_CreateSimple(&m, 0x33, 3, 0) == nullptr);
+}
+
+TEST(pickup_solo_arena_uses_the_selected_set_for_the_starter_and_pickups) {
+    PickupWorld world(0x07000023, 1);
+    auto* anim = anim_of(world.player);
+    CHECK(anim->next_weapon == 2);
+    CHECK(world.b->weapons[2].have == 1 && Player_AmmoInGun(world.b, 2) == 7);
+    CHECK(world.b->ammo[3] == 7);
+    // Simula o fim da animação da pistola para testar a troca pelo mesmo ciclo do jogo.
+    anim->weapon = anim->next_weapon;
+    world.stand(0.0f, 0.0f);
+    obj_tag* picked = world.place(kPickupSetFirst + 1, 2, 0, 0.5f, 0.5f);
+    CHECK(picked != nullptr && pickup_of(picked)->item == 0x33 && pickup_of(picked)->count == 14);
+    if (picked == nullptr) return;
+    Pickup_Update(picked);
+    CHECK(pickup_of(picked)->state == kPickupRespawning && world.b->weapons[0x33].have == 1);
+    Player_WeaponChange(world.player, 1, 0);
+    CHECK(anim->next_weapon == 0x33);
+    CHECK(world.b->weapons[0x50].have == 1);
+    CHECK(Player_PortSelectGadget(world.player, 1) && anim->next_weapon == 0x50);
+
+    auto rules = nf::solo_arena::rules();
+    rules.grapple = false;
+    nf::solo_arena::configure(rules);
+    Player_ResetSoloArenaLoadout(world.player);
+    CHECK(world.b->weapons[0x50].have == 0 && anim->next_weapon == 2);
 }
 
 TEST(pickup_player_takes_weapon_then_ammo) {
@@ -516,4 +560,28 @@ TEST(pickup_random_weapon_set) {
     for (int i = 0; i < 50; ++i) kept = kept && PickupMatrix[i] == i;
     CHECK(kept);
     pickup_debug_power_on();
+}
+
+TEST(custom_pickups_resolve_duplicate_slots_through_the_match_loadout) {
+    PickupWorld w(0x07000024);
+    const auto permit_starting = [](int id) {
+        auto* weapon = weapon_def(id);
+        weapon->bullets = 1;
+        weapon->damage = 1.0f;
+        weapon->range = 1.0f;
+    };
+    permit_starting(2);
+    PickupMatrix[0] = 2;
+    PickupMatrix[1] = 0x33;
+    UseableGuns[0] = 2;
+    UseableGuns[1] = 0x33;
+    CHECK(Pickup_CanCustomizeWeapon(2, 0));
+    CHECK(!Pickup_CanCustomizeWeapon(0x33, 0) && Pickup_CanCustomizeWeapon(0x33, 1));
+    nf::solo_arena::configure({.weapon_set = kCustomPickupSet, .custom_weapons = {0x33, 2, 2, 0x33, 2}});
+    CHECK(Pickup_WeaponForSet(kCustomPickupSet, 0) == 2);
+    CHECK(Pickup_WeaponForSet(0, 1) == 0x33);
+    obj_tag* common = w.place(kPickupSetFirst + 1, 0, 1, 0.5f, 0.5f);
+    obj_tag* standard = w.place(kPickupSetFirst + 2, 0, 1, 1.0f, 1.0f);
+    CHECK(common && pickup_of(common)->item == 2);
+    CHECK(standard && pickup_of(standard)->item == 2);
 }

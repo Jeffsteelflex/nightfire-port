@@ -17,6 +17,9 @@
 // existe (MultitapPresent = 0, sem sceMtapGetConnection a cada 60 chamadas).
 
 #include "platform/psi_input.h"
+
+#include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "platform/keys.h"
 
 
@@ -294,9 +297,11 @@ void remember_edges(const nf::PadState* pad) {
 // Só no PC: o teclado e o mouse do jogador 0 somados ao controle (ver psi_input.h) e a captura da
 // página de teclas. As opções do jogo que os menus mudam vão para o nightfire.ini em psiInput_MapInputs
 // (platform/game_options.h).
+int pc_player() { return ResetMap_IsSoloArena() ? nf::solo_arena::local_human() : 0; }
+
 void map_pc_inputs(PlayerInput_tag* players, uint16_t count) {
     if (count == 0) return;
-    PlayerInput_tag& p = players[0];
+    PlayerInput_tag& p = players[pc_player()];
     const nf::PadState* pad = player_pad();
     const bool* keys = g_psi_keyboard_mouse.active ? g_psi_keyboard_mouse.down : nullptr;
     // O mouse nos menus: uma tecla nova (não do mouse) ou o controle tiram o mouse do comando. Com o menu
@@ -559,7 +564,7 @@ void psiInput_MapInputs(PlayerInput_tag* players, uint16_t count) {
 }
 
 void psiInput_TakeMouseLook(int player, float* yaw, float* pitch, bool aiming, float zoom) {
-    if (player != 0) {
+    if (player != pc_player()) {
         *yaw = 0.0f;
         *pitch = 0.0f;
         return;
@@ -575,7 +580,7 @@ void psiInput_TakeMouseLook(int player, float* yaw, float* pitch, bool aiming, f
 
 void psiInput_PeekMouseLook(int player, float* yaw, float* pitch, bool aiming, float zoom) {
     const PsiKeyboardMouse& km = g_psi_keyboard_mouse;
-    if (player != 0 || !km.active || modal || capture_state == PsiCapture::Waiting || swallow) {
+    if (player != pc_player() || !km.active || modal || capture_state == PsiCapture::Waiting || swallow) {
         *yaw = 0.0f;
         *pitch = 0.0f;
         return;
@@ -588,7 +593,7 @@ void psiInput_PeekMouseLook(int player, float* yaw, float* pitch, bool aiming, f
 }
 
 bool psiInput_PortPressed(int player, int action) {
-    if (player != 0 || action < 0 || action >= nf::kPortActionCount) return false;
+    if (player != pc_player() || action < 0 || action >= nf::kPortActionCount) return false;
     return port_now[action] > 0.0f && port_prev[action] == 0.0f;
 }
 
@@ -597,11 +602,11 @@ void psiInput_SetWheelOpen(bool on) { wheel_open = on; }
 bool psiInput_WheelOpen() { return wheel_open; }
 
 void psiInput_SetWheelZoom(int player, bool on) {
-    if (player == 0) wheel_zoom_request = on;
+    if (player == pc_player()) wheel_zoom_request = on;
 }
 
 float psiInput_TakeWheelZoom(int player) {
-    if (player != 0 || !wheel_zoom_mode) return 0.0f;
+    if (player != pc_player() || !wheel_zoom_mode) return 0.0f;
     const float n = wheel_zoom_steps;
     wheel_zoom_steps = 0.0f;
     return n;

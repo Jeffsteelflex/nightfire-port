@@ -15,6 +15,10 @@
 
 #include "engine/hud.h"
 
+#include "engine/mini_vehicle.h"
+#include "engine/arena_flags.h"
+#include "engine/arena_espionage.h"
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -38,6 +42,8 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
+#include "engine/arena_uplink.h"
 #include "engine/objects.h"
 #include "engine/bullet.h"
 #include "engine/drone.h"
@@ -87,15 +93,6 @@ _VECTOR Target_293;
 
 constexpr uint32_t kHudTag = 0x2704;  // etiqueta de memória do HUD (Mem_Malloc)
 constexpr uint32_t kStringSize = 0x168;  // tamanho de uma string do heap do Txt_*
-
-// Objeto do radar do multijogador (RADAROBJ, 0x20 bytes; MP_GetRadarObjects).
-struct RadarObj {
-    _VECTOR pos;      // 0x00
-    uint32_t colour;  // 0x10
-    uint16_t icon;    // 0x14 índice em TexUV.291
-    uint8_t pad[10];
-};
-static_assert(sizeof(RadarObj) == 0x20);
 
 HUDINFO_tag* hud_of(const BLData* b) { return static_cast<HUDINFO_tag*>(b->hud); }
 viewer_tag* viewer_of(const BLData* b) { return glb_viewer[b->player]; }
@@ -242,6 +239,7 @@ void HUD_CreateDefault(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* create, 
 // de jogo (criação e uma atualização), depois desliga as panes especiais (HUD_Reset).
 void HUD_Init(BLData* b, obj_tag* obj) {
     if (obj != nullptr && (obj->type == 2 || obj->type == 0x11)) return;
+    const ViewRandomScope random;
     auto* hud = static_cast<HUDINFO_tag*>(Mem_Malloc(sizeof(HUDINFO_tag), kHudTag, 0));
     b->hud = hud;
     if (hud == nullptr) return;
@@ -278,6 +276,7 @@ void HUD_Init(BLData* b, obj_tag* obj) {
 // descrição; desligada: escondidos), com a atualização de cada uma.
 void HUD_Update(BLData* b, obj_tag* obj) {
     if (b == nullptr || b->hud == nullptr || obj == nullptr) return;
+    const ViewRandomScope random;
     HUDINFO_tag* hud = hud_of(b);
     HUD_UpdateCrossHair(b, hud->crosshair);
     HUD_MonitorNightSight(b);
@@ -446,12 +445,18 @@ void HUD_UpdateAmmoPane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     if (obj->unknown_f6 == 0xb) {
         obj_tag* ride = b->ride;
         if (ride == nullptr) return;
-        const uint8_t* data = ride->glist == hashtable_hashcode_to_celglist(0x2000194)
-                                  ? static_cast<const uint8_t*>(ride->data)
-                                  : static_cast<const uint8_t*>(ride->owner->data);
-        if (char* t = text_of(count_spr)) std::snprintf(t, kStringSize, "%d", int32_t(rd<uint16_t>(data, 0x110)));
+        CarAmmo ammo{};
+        if (Car_IsMiniVehicle(ride)) {
+            ammo = Car_GetAmmo(ride);
+        } else {
+            const obj_tag* body = ride->glist == hashtable_hashcode_to_celglist(0x2000194) ? ride : nf::raw(ride->owner);
+            if (body == nullptr) return;
+            const auto* data = static_cast<const uint8_t*>(body->data);
+            ammo = {rd<uint16_t>(data, 0x110), int(rd<float>(data, 0x104))};
+        }
+        if (char* t = text_of(count_spr)) std::snprintf(t, kStringSize, "%d", ammo.rockets);
         Sprite_SetText(count_spr, text_of(count_spr), 0);
-        if (char* t = text_of(mode_spr)) std::snprintf(t, kStringSize, "%d", int32_t(rd<float>(data, 0x104)));
+        if (char* t = text_of(mode_spr)) std::snprintf(t, kStringSize, "%d", ammo.heat);
         Sprite_SetText(mode_spr, text_of(mode_spr), 0);
         name_spr->priority = -1;
         mode_spr->priority = 0x1c;
@@ -1510,11 +1515,11 @@ void HUD_CreateMPScorePane(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* crea
     shift_sprites(b, pane, create);
     P32<sprite>* s = pane->sprites;
     for (int32_t i = 0; i < 7; ++i) HUD_FixMP(s[i], int16_t(b->player));
-    const uint32_t game = mp_u32(0x1a4);
+    const uint32_t game = ResetMap_IsSoloArena() ? nf::solo_arena::rules().scenario : mp_u32(0x1a4);
     if (game == 0x400) {
         s[1]->y = int16_t(s[1]->y - 0x10);
         s[2]->y = int16_t(s[2]->y - 0x20);
-    } else if (game == 0x60000008) {
+    } else if (game == nf::solo_arena::kUplinkScenario) {
         s[1]->y = int16_t(s[1]->y - 0x30);
         s[2]->y = int16_t(s[2]->y - 0x30);
         s[6]->y = int16_t(s[6]->y - 0x30);
@@ -1530,7 +1535,9 @@ void HUD_CreateMPScorePane(BLData* b, HUDPANE_tag* pane, HUDPANECREATE_tag* crea
     FuckOffSprite3 = 0;
     s[0]->x = int16_t(s[0]->x + 0x18);
     s[0]->y = int16_t(s[0]->y - 3);
-    if (mp_u32(0x18c) == 0 && mp_u32(0x190) == 0 && game != 0x400) {
+    const bool teams = ResetMap_IsSoloArena() ? nf::solo_arena::round().team_game() : mp_u32(0x18c) != 0;
+    const bool hill_score = ResetMap_IsSoloArena() && nf::solo_arena::rules().hill_game();
+    if (!teams && !hill_score && mp_u32(0x190) == 0 && game != 0x400) {
         s[3]->priority = -1;
         FuckOffSprite3 = 1;
         s[3]->y = int16_t(s[3]->y - 0x11);
@@ -1549,11 +1556,12 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     if (obj != nullptr && (obj->type == 2 || obj->type == 0x11)) return;
     P32<sprite>* sprites = pane->sprites;
     sprite* score = sprites[0];
-    obj_tag* me = rd<P32<obj_tag>>(MPGame, uint32_t(b->player) * 0x30 + 0x1c);
+    obj_tag* me = ResetMap_IsSoloArena() ? obj : rd<P32<obj_tag>>(MPGame, uint32_t(b->player) * 0x30 + 0x1c).get();
     sprite* icon_a = sprites[1];
     sprite* icon_b = sprites[2];
     sprite* icon_c = sprites[6];
-    const uint16_t team = rd<uint16_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x20);
+    const uint16_t team = ResetMap_IsSoloArena() ? uint16_t(nf::solo_arena::round().teams[b->player])
+                                                 : rd<uint16_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x20);
     if (me != nullptr && (me->type == 2 || me->type == 0x11)) return;
     if (FuckOffSprite3 != 0) sprites[3]->priority = -1;
     const char* team_score = MP_GetTeamScore(team);
@@ -1576,7 +1584,8 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     icon_a->priority = -1;
     icon_b->priority = -1;
     icon_c->priority = -1;
-    const uint32_t game = mp_u32(0x1a4);
+    const bool solo = ResetMap_IsSoloArena();
+    const uint32_t game = solo ? nf::solo_arena::rules().scenario : mp_u32(0x1a4);
     const auto assassin_icons = [&]() {
         if (MP_IsAssasin(me)) {
             icon_a->priority = 0x1e;
@@ -1587,8 +1596,8 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             hashtable_set_sprite(icon_b, 0x3000189);
         }
     };
-    if (game == 0x20000100) {
-        if (MP_HasEsponage(me) == 0) return;
+    if (game == nf::solo_arena::kIndustrialEspionageScenario) {
+        if (solo ? nf::solo_arena::espionage::carrier() != b->player : MP_HasEsponage(me) == 0) return;
         icon_a->priority = 0x1e;
         hashtable_set_sprite(icon_a, 0x300018a);
         return;
@@ -1599,7 +1608,12 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             return;
         }
         if (game != 0x20000004) return;
-        if (MP_HasTeamFlag(me, team == 0 ? 1 : 0) == 0) return;
+        if (solo) {
+            using namespace nf::solo_arena;
+            if (team >= uint16_t(Team::None) || ctf::flag_carrier(opposing_team(Team(team))) != b->player) return;
+        } else if (MP_HasTeamFlag(me, team == 0 ? 1 : 0) == 0) {
+            return;
+        }
         icon_a->priority = 0x1e;
         hashtable_set_sprite(icon_a, 0x3000182);
         icon_a->colour = team == 0 ? 0x0040ffffu : 0xff0000ffu;
@@ -1617,20 +1631,14 @@ void HUD_MPUpdatePane(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
         assassin_icons();
         return;
     }
-    if (game != 0x60000008) return;
-    icon_a->priority = 0x1e;
-    icon_b->priority = 0x1e;
-    icon_c->priority = 0x1e;
-    sprite* uplinks[3] = {icon_a, icon_b, icon_c};
-    for (int16_t i = 0; i < 3; ++i) {
-        const int32_t status = MP_getUplinkStatus(i);
-        uint32_t colour;
-        if (status == 1) colour = 0x2d61d2ffu;
-        else if (status == 0) colour = 0xd22d35ffu;
-        else if (status == 2) colour = 0x7f7f7fffu;
-        else if (i == 2) return;
-        else continue;
-        uplinks[i]->colour = colour;
+    using namespace nf::solo_arena;
+    if (game != kUplinkScenario) return;
+    sprite* icons[kUplinkDishCount] = {icon_a, icon_b, icon_c};
+    for (int16_t i = 0; i < kUplinkDishCount; ++i) {
+        if (solo && uplink::dish_object(i) == nullptr) continue;
+        const int32_t status = solo ? int(uplink::owner(i)) : MP_getUplinkStatus(i);
+        icons[i]->priority = 0x1e;
+        if (status >= 0 && status <= int(Team::None)) icons[i]->colour = uplink::colour(Team(status));
     }
 }
 
@@ -1669,14 +1677,15 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
     const float half_w = float(radar->w) * 0.45f;
     Mat_Inverse(&v->camera, &InvM_292);
     RADAROBJ* list = nullptr;
-    const uint32_t objects = MP_GetRadarObjects(obj, &list);
-    radar->priority = rd<int32_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x28) != 0 ? int8_t(0x1e) : int8_t(-1);
-    const uint16_t max_dots = pane->create->extra;
+    const bool enabled = rd<int32_t>(MPSettings, uint32_t(b->player) * 0x30 + 0x28) != 0;
+    const uint32_t objects = enabled ? MP_GetRadarObjects(obj, &list) : 0;
+    radar->priority = enabled ? int8_t(0x1e) : int8_t(-1);
+    const uint16_t max_dots = pane->create->extra >> 1;
     uint32_t used = 0;
     if (objects != 0 && max_dots != 0) {
         uint32_t k = 0;
         do {
-            const auto* r = reinterpret_cast<const RadarObj*>(list) + k;
+            const RADAROBJ* r = &list[k];
             RotPreTransVec(&InvM_292, &r->pos, &Target_293);
             float len = Vec_NormaliseLen(&Target_293, &Target_293);
             Target_293.z = -Target_293.z;
@@ -1687,8 +1696,9 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             len = len * 0.02f;
             if (1.0f < len) len = 1.0f;
             sprite* d = dots[used];
-            k = uint16_t(k + 1);
-            used = uint16_t(used + 1);
+            ++k;
+            ++used;
+            if (d == nullptr) continue;
             d->x = int16_t(int32_t(Target_293.x * len * half_w + float(radar->x) + 0.5f + float(radar->w) * 0.5f));
             d->y = int16_t(int32_t(Target_293.z * len * float(radar_h) * 0.45f + float(radar->y) + 0.5f +
                                    float(radar->h) * 0.5f));
@@ -1701,11 +1711,11 @@ void HUD_RadarUpdate(BLData* b, HUDPANE_tag* pane, obj_tag* obj) {
             d->vh = d->h;
             d->colour = r->colour;
             d->priority = 0x1c;
-        } while (k < objects && used < pane->create->extra);
+        } while (k < objects && used < max_dots);
     }
-    while (used < uint32_t(pane->create->extra >> 1)) {
-        dots[used]->priority = -1;
-        used = uint16_t(used + 1);
+    while (used < max_dots) {
+        sprite* dot = dots[used++];
+        if (dot != nullptr) dot->priority = -1;
     }
     sprite* assassin = nullptr;
     sprite* target_mark = nullptr;
@@ -2107,6 +2117,15 @@ int HUD_Describe(const BLData* b, char* out, size_t size) {
     put(" sangue %u (%d)", uint32_t(b->pain_flash), arrows);
     const sprite* cross = hud->crosshair;
     put(" mira %d", cross != nullptr && cross->priority != -1 ? 1 : 0);
+    const HUDPANE_tag& radar = hud->panes[kHudRadar];
+    if (radar.valid != 0 && radar.count != 0 && radar.extra != nullptr) {
+        const auto* dots = reinterpret_cast<const P32<sprite>*>(nf::raw(radar.extra));
+        put(" radar");
+        for (uint16_t i = 0; i < (radar.create->extra >> 1); ++i) {
+            const sprite* dot = dots[i];
+            if (dot != nullptr && dot->priority != -1) put(" %d,%d", dot->x, dot->y);
+        }
+    }
     const HUDPANE_tag& blood = hud->panes[kHudBlood];
     put(" cortina %u/%u", uint32_t(blood.enabled), uint32_t(blood.state));
     return n;

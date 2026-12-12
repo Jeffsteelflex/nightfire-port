@@ -208,6 +208,7 @@ struct Placement {
     float position[3]{};
     float euler[3]{};
     float scale[3]{1, 1, 1};
+    std::array<uint32_t, 2> params{};  // Values for parameter keys 0 and 1.
 };
 
 std::vector<Placement> read_placements(ByteView item, const std::vector<Block>& blocks);

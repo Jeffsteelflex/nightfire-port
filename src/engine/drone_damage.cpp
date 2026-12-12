@@ -27,6 +27,7 @@
 //   original; aqui o w não muda.
 // - Gas_Init pode devolver nulo (sem sala); o original escreveria nas flags do nulo.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -34,6 +35,8 @@
 #include "engine/bullet.h"
 #include "engine/door.h"
 #include "engine/drone.h"
+#include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/drone_stubs.h"
 #include "engine/effect.h"
 #include "engine/gameflow.h"
@@ -41,6 +44,7 @@
 #include "engine/modules.h"
 #include "engine/npc.h"
 #include "engine/object.h"
+#include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
 #include "engine/vecmath.h"
@@ -199,7 +203,9 @@ void Drone_BulletHit(obj_tag* obj, BU_tag* bullet, HITDATA_tag* hit) {
         ++g_drone_guards;  // port: o original mandaria com um DCVars sem valor
         return;
     }
+    const bool was_alive = d->health > 0.0f;
     Drone_SM_SendMsgSelf(8, ptr_data(hit), 0, 0, &dcv);
+    if (was_alive && d->health <= 0.0f) nf::solo_arena::credit_lethal_hit(obj, bullet->from);
 }
 
 // [decomp] 0x0013fff0 NDrone2_DealWithObjHit
@@ -295,11 +301,14 @@ void NDrone2_DealWithObjHit(obj_tag* obj, Drone_tag* d, HITDATA_tag* hit) {
             break;
     }
     obj_tag* shooter = b->from;
+    if (!nf::solo_arena::can_damage(obj, shooter)) return;
     if (shooter != nullptr) {
         // Quem pode ferir: o jogador e as torres (0x36) sempre; outro personagem só de outro lado
         // (inimigos de um lado, aliados e civis do outro); com bots, quem não é do mesmo time.
         bool hurt = false;
-        if (bots_on()) {
+        if (nf::solo_arena::is_bot(d->obj) && nf::solo_arena::is_bot(shooter)) {
+            hurt = shooter != d->obj;
+        } else if (bots_on()) {
             if (static_cast<uint8_t>(shooter->type - 2) < 2) {
                 if (mp_word(0x198) != 0 || !MP_areObjectsOnSameTeam(shooter, d->obj)) hurt = true;
             } else {
@@ -357,7 +366,13 @@ void NDrone2_DealWithObjHit(obj_tag* obj, Drone_tag* d, HITDATA_tag* hit) {
     }
     ++d->hits_taken;
     d->attacker = b->from;
+    const bool was_alive = d->health > 0.0f;
+    if ((msg == 7 || msg == 0x19) && nf::solo_arena::is_bot(obj)) {
+        nf::solo_arena::bots::stun(obj);
+        return;
+    }
     Drone_Message(obj, msg, ptr_data(hit), 0);
+    if (was_alive && d->health <= 0.0f) nf::solo_arena::credit_lethal_hit(obj, b->from);
 }
 
 // ---- dano ----
@@ -373,6 +388,16 @@ void NDrone2_HitDamage(DCVars_tag* dcv, float damage, int32_t location, int32_t 
         return;
     }
     Drone_tag* d = dcv->drone;
+    const int slot = nf::solo_arena::agent_slot(dcv->obj);
+    if (nf::solo_arena::bot_slot(slot)) {
+        if (nf::solo_arena::finished()) return;
+        damage = Player_MultiplayerDamage(damage, static_cast<int16_t>(location));
+        damage = nf::solo_arena::bots::absorb_damage(slot, damage);
+        d->health = std::max(0.0f, d->health - damage);
+        d->last_damage = damage;
+        if (d->health > 0.0f) NDrone2_PainTalk(dcv);
+        return;
+    }
     bool log = true;
     if (location < 0) location = 1;
     if (location == 5 && (weapon == 1 || weapon == 0x4a || weapon == 0x4c || weapon == 0x4b || weapon == 0x4d)) {

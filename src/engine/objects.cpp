@@ -11,11 +11,19 @@
 #include "engine/modules.h"
 #include "engine/parsemap.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
 #include "engine/vecmath.h"
 #include "engine/door.h"
 #include "engine/drone.h"
 #include "engine/emitter.h"
+#include "engine/arena_flags.h"
+#include "engine/arena_assault.h"
+#include "engine/arena_espionage.h"
+#include "engine/arena_goldeneye.h"
+#include "engine/arena_hill.h"
+#include "engine/arena_uplink.h"
 #include "engine/gunimp.h"
+#include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
 #include "engine/pickup.h"
 #include "engine/player.h"
@@ -162,10 +170,33 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             if (main_map && !multiplayer()) Player_AddNewStartPos(&pos, &rot, 1, level);
             break;
         case 0x25:
-            if (main_map && multiplayer()) pending("MP_RegisterSpawnPoint");
+            if (main_map && multiplayer()) {
+                if (ResetMap_IsSoloArena()) {
+                    nf::solo_arena::register_spawn(pos, rot, uint16_t(level->params[0]));
+                } else {
+                    pending("MP_RegisterSpawnPoint");
+                }
+            }
             break;
         case 0x26:
-            if (main_map && multiplayer()) pending("MP_RegisterMPObject");
+            if (main_map && multiplayer() && ResetMap_IsSoloArena()) {
+                const auto& rules = nf::solo_arena::rules();
+                if (rules.capture_the_flag()) {
+                    nf::solo_arena::ctf::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
+                } else if (rules.hill_game()) {
+                    if (level->params[0] == 9) nf::solo_arena::hill::register_marker(&pos, &rot, glist);
+                } else if (rules.uplink_game()) {
+                    if (level->params[0] == nf::solo_arena::uplink::kDishMarker) {
+                        nf::solo_arena::uplink::register_dish(&pos, &rot, glist);
+                    }
+                } else if (rules.assault_game()) {
+                    nf::solo_arena::assault::register_target(level->params[0], level->params[2], &pos, &rot, glist);
+                } else if (rules.goldeneye_game()) {
+                    nf::solo_arena::goldeneye::register_key(level->params[0], &pos, &rot, glist);
+                } else if (rules.espionage_game()) {
+                    nf::solo_arena::espionage::register_marker(level->params[0], level->params[1], &pos, &rot, glist);
+                }
+            }
             break;
         case 0x27: if (main_map) GT_Create(&pos, &rot, nullptr, level, glist, nullptr); break;
         case 0x28: if (main_map) Sensor_Create(&pos, &rot, level, glist); break;
@@ -244,7 +275,11 @@ void parsemap_create_dynamic_objects(_TARG23_PLACEMENT* pl, level_tag* level, ui
             break;
         case 0xd8: if (main_map) RB_Create(&pos, &rot, glist, level); break;
         case 0xd9: if (main_map) SP_CreateScriptPlayer(&pos, &rot, level, nullptr, nullptr, nullptr); break;
-        case 0xda: if (main_map) pending("Car_Create"); break;
+        case 0xda:
+            if (!main_map) break;
+            if (ResetMap_IsSoloArena()) Car_Create(&pos, &rot, glist);
+            else if (!multiplayer()) pending("Car_Create");
+            break;
         case 0xdb: if (main_map) Door_Create(&pos, &rot, level, glist); break;
         case 0xdc: if (main_map) Trigger_Create(&pos, &rot, level, glist); break;
         case 0xde: Searchlight_Create(&pos, &rot, level, glist); break;  // também fora da fase principal

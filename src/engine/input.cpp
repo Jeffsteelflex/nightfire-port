@@ -86,6 +86,10 @@ void Input_Ready() {
 // Zera os valores, pede à plataforma os controles e as ações, compensa os analógicos (a
 // configuração 2 e 5 usa o analógico esquerdo de outro jeito), inverte a visão se pedido e calcula
 // o estado de cada ação.
+static InputActionSource action_source = nullptr;
+
+void Input_SetActionSource(InputActionSource source) { action_source = source; }
+
 void Input_Update() {
     for (PlayerInput_tag& p : PlayerSetting) std::memset(p.actions, 0, sizeof(p.actions));
     psiInput_PollDevices();
@@ -93,6 +97,9 @@ void Input_Update() {
     std::memcpy(&players, MPSettings + 0x1ac, 2);
     if (GameState.level_file == 0x7000048) players = 4;
     psiInput_MapInputs(PlayerSetting, players);
+    if (action_source != nullptr) {
+        for (int player = 0; player < 4; ++player) action_source(player, PlayerSetting[player].actions);
+    }
     for (PlayerInput_tag& p : PlayerSetting) {
         float* a = p.actions;
         if (p.style == 2 || p.style == 5) {

@@ -10,10 +10,13 @@
 #include "engine/lights.h"
 #include "engine/emitter.h"
 #include "engine/gunimp.h"
+#include "engine/mini_vehicle.h"
 #include "engine/hazard.h"
 #include "engine/explode.h"
 #include "engine/object.h"
 #include "engine/pickup.h"
+#include "engine/arena_assault.h"
+#include "engine/arena_bots.h"
 #include "engine/player.h"
 #include "engine/player_traverse.h"
 #include "engine/script.h"
@@ -35,16 +38,20 @@
 namespace {
 void BodyGlow_Update(obj_tag*) { pending_call("BodyGlow_Update"); }
 void Bubble_Update(obj_tag*) { pending_call("Bubble_Update"); }
-void Car_CollisionHandler(obj_tag*) { pending_call("Car_CollisionHandler"); }
-void Car_Delete(obj_tag*) { pending_call("Car_Delete"); }
-void Car_Update(obj_tag*) { pending_call("Car_Update"); }
 void Corona_Update(obj_tag*) { pending_call("Corona_Update"); }
 void Creature_Delete(obj_tag*) { pending_call("Creature_Delete"); }
 void Creature_Update(obj_tag*) { pending_call("Creature_Update"); }
 void Discrete_Delete(obj_tag*) { pending_call("Discrete_Delete"); }
 void DynamicObject_Update(obj_tag*) { pending_call("DynamicObject_Update"); }
-void MP_ObjectDelete(obj_tag*) { pending_call("MP_ObjectDelete"); }
-void MP_ObjectUpdate(obj_tag*) { pending_call("MP_ObjectUpdate"); }
+void MP_ObjectDelete(obj_tag* obj) {
+    if (obj != nf::solo_arena::assault::target()) pending_call("MP_ObjectDelete");
+}
+void MP_ObjectUpdate(obj_tag* obj) {
+    if (obj != nf::solo_arena::assault::target()) pending_call("MP_ObjectUpdate");
+}
+void MP_ObjectCollide(obj_tag* obj) {
+    if (obj == nf::solo_arena::assault::target()) nf::solo_arena::assault::bullet_hits(obj);
+}
 void MiniSub_Collide(obj_tag*) { pending_call("MiniSub_Collide"); }
 void MiniSub_Delete(obj_tag*) { pending_call("MiniSub_Delete"); }
 void MiniSub_Update(obj_tag*) { pending_call("MiniSub_Update"); }
@@ -102,13 +109,13 @@ const CONTROLFUNCS_tag control_funcs[kControlFuncCount] = {
     {nullptr, nullptr, nullptr},  // 0x2c
     {nullptr, nullptr, nullptr},  // 0x2d
     {Leaf_Update, nullptr, nullptr},  // 0x2e
-    {Pickup_Update, nullptr, nullptr},  // 0x2f
+    {Pickup_Update, nullptr, nf::solo_arena::bots::pickup_removed},  // 0x2f
     {DroneSpawner_Control, nullptr, DroneSpawner_Delete},  // 0x30
     {LeafGen_Update, nullptr, nullptr},  // 0x31
     {Emitter_Update, nullptr, Emitter_Kill},  // 0x32
     {Lightning_Update, nullptr, nullptr},  // 0x33
     {Ripples_Update, nullptr, nullptr},  // 0x34
-    {MP_ObjectUpdate, nullptr, MP_ObjectDelete},  // 0x35
+    {MP_ObjectUpdate, MP_ObjectCollide, MP_ObjectDelete},  // 0x35
     {GT_Update, nullptr, GT_Delete},  // 0x36
     {Sensor_Update, nullptr, nullptr},  // 0x37
     {Monitor_Update, nullptr, nullptr},  // 0x38

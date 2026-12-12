@@ -12,6 +12,9 @@
 #include "engine/lights.h"
 #include "engine/view.h"
 
+#include "engine/solo_arena.h"
+
+#include <utility>
 #include <cmath>
 #include <cstring>
 
@@ -142,6 +145,23 @@ void clip_point(const plane_equ_tag* plane, const _VECTOR& cur, const _VECTOR& n
 
 uint32_t SEED_X = 0x1f123bb5;
 uint32_t SEED_Y = 0x159a55e5;
+static uint32_t arena_draw_seed_x = 0x1f123bb5;
+static uint32_t arena_draw_seed_y = 0x159a55e5;
+static unsigned arena_random_depth = 0;
+
+ViewRandomScope::ViewRandomScope() : arena_(ResetMap_IsSoloArena()) {
+    if (arena_ && arena_random_depth++ == 0) {
+        std::swap(SEED_X, arena_draw_seed_x);
+        std::swap(SEED_Y, arena_draw_seed_y);
+    }
+}
+
+ViewRandomScope::~ViewRandomScope() {
+    if (arena_ && --arena_random_depth == 0) {
+        std::swap(SEED_X, arena_draw_seed_x);
+        std::swap(SEED_Y, arena_draw_seed_y);
+    }
+}
 
 void view_debug_power_on() {
     for (viewer_tag*& v : glb_viewer) v = nullptr;
@@ -354,7 +374,7 @@ void Camera_CalcViewAngles(uint16_t index, float fov) {
     }
     const uint32_t bits = DrawInfo[1] == 0 ? 0x3faaaaabu : 0x3fe38e39u;
     std::memcpy(&v->aspect, &bits, 4);
-    if (cameras != 1 && cameras == 2) v->aspect = DrawInfo[0] == 1 ? v->aspect * 0.5f : v->aspect + v->aspect;
+    if (!ResetMap_IsSoloArena() && cameras == 2) v->aspect = DrawInfo[0] == 1 ? v->aspect * 0.5f : v->aspect + v->aspect;
     const float t = nf::fm::tan(fov * 0.5f);
     const float a = 0.2f - MAX_VIEW_CONE;
     const float b = MAX_VIEW_CONE + 0.2f;
@@ -449,6 +469,13 @@ void Camera_CreateCameras() {
     Camera_Create(8, nullptr, 0, 0, 0, 0x200, 0x1c0);
     Camera_Create(10, nullptr, 0, 0, 0, 0x200, 0x1c0);
     Camera_Enable(8, 0, 0, nullptr);
+    if (ResetMap_IsSoloArena()) {
+        using namespace nf::solo_arena;
+        for (int slot = 1; slot < kMaxHumans; ++slot) {
+            if (rules().occupied(slot)) Camera_Create(slot, glb_world, 0, 0, 0, 0x200, 0x1c0);
+        }
+        return;
+    }
     uint32_t mp;
     std::memcpy(&mp, MPSettings + 0x180, 4);
     if (mp != 0) {
@@ -1337,6 +1364,9 @@ uint32_t View_PortLightnings() { return port_lightnings; }
 // sprites e fade); depois as câmeras especiais 4-9, cada uma completa. psiUseCamera só é chamado
 // quando a câmera muda.
 void Game_Draw() {
+    const bool arena = ResetMap_IsSoloArena();
+    // Os sorteios de efeitos visuais dependem da câmera e da frequência do desenho.
+    const ViewRandomScope random;
     P32<sprite>* sprites = nullptr;
     int current = -1;
     uint32_t count_a = 0, count_b = 0, count_c = 0;
@@ -1345,8 +1375,12 @@ void Game_Draw() {
     GlobalBlur = GlobalBlur < 0x10 ? 0 : uint8_t(GlobalBlur - 0x10);
     psiPreDraw();
     std::memset(Tots, 0, sizeof(Tots));
-    for (viewer_tag* v : glb_viewer) {
-        if (v != nullptr) View_CaptureScene(v);
+    const int local = nf::solo_arena::local_human();
+    const auto visible = [arena, local](int view) {
+        return !arena || view >= nf::solo_arena::kMaxHumans || view == local;
+    };
+    for (int i = 0; i < kViewerCount; ++i) {
+        if (glb_viewer[i] != nullptr && visible(i)) View_CaptureScene(glb_viewer[i]);
     }
     psiFog(1, 0.0f, 10.0f, 0xff, 0, 0);
     const auto use = [&](int i) {
@@ -1362,12 +1396,14 @@ void Game_Draw() {
         DrawDrops();
     };
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr || v->active == 0 || v->sky_visible == 0) continue;
         use(i);
         View_DrawSky(v, 1);
     }
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr || v->active == 0 || v->counts[0] == 0) continue;
         use(i);
@@ -1376,12 +1412,14 @@ void Game_Draw() {
     }
     psiPostSolid();
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr || v->active == 0 || v->sky_visible == 0) continue;
         use(i);
         View_DrawSky(v, 0);
     }
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr) continue;
         if (v->active != 0 && v->counts[1] != 0) {
@@ -1401,6 +1439,7 @@ void Game_Draw() {
         psiClearZ();
     }
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr || v->active == 0 || v->counts[2] == 0) continue;
         use(i);
@@ -1408,6 +1447,7 @@ void Game_Draw() {
         View_DrawObjList(v, 2);
     }
     for (int i = 0; i < 4; ++i) {
+        if (!visible(i)) continue;
         viewer_tag* v = glb_viewer[i];
         if (v == nullptr || v->sprites == 0) continue;
         sprites = Sprite_BuildList(uint16_t(i), &count_a, &count_b, &count_c);

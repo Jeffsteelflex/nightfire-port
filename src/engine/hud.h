@@ -39,6 +39,15 @@ struct obj_tag;
 struct HUDPANE_tag;
 struct HUDPANECREATE_tag;
 
+// Contato do radar (MP_GetRadarObjects): posição, cor e recorte de TexUV.291.
+struct RADAROBJ {
+    _VECTOR pos;
+    uint32_t colour;
+    uint16_t icon;
+    uint8_t pad[10];
+};
+static_assert(sizeof(RADAROBJ) == 0x20);
+
 using HudCreateFnSig = void(BLData*, HUDPANE_tag*, HUDPANECREATE_tag*, obj_tag*);
 using HudUpdateFnSig = void(BLData*, HUDPANE_tag*, obj_tag*);
 using HudCreateFn = HudCreateFnSig*;

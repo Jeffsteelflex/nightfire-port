@@ -225,9 +225,10 @@ int32_t C_GCPAUSE_Handler(uint8_t index, M_CONTROL* c, uint32_t, uint32_t messag
             if (choice == 0) {
                 GameState.unknown_51 = 0;
                 if (state_quit_166 == 0) {
-                    ResetMap_LevelToLoad(Mission_BaseMapHCode(), 0, 1);
+                    const uint32_t level = ResetMap_IsSoloArena() ? GameState.level_file : Mission_BaseMapHCode();
+                    ResetMap_LevelToLoad(level, 0, 1);
                 } else {
-                    GameState.menu_page = mp_on() == 0 ? 0x4000001c : 0x40000033;
+                    GameState.menu_page = ResetMap_IsSoloArena() ? 0x40000002 : (mp_on() == 0 ? 0x4000001c : 0x40000033);
                     ResetMap_LevelToLoad(0x7000048, 0, 0);
                 }
                 SFXFadeDown(1);

@@ -1806,10 +1806,12 @@ filme tocando, o `main` roda a lógica a 30 ticks por segundo e decodifica um qu
 (`psiDecodeBackgroundMovieFrame`). Sem filmes (`--no-movies`, as capturas) ou sem o decodificador, o filme não abre e as
 páginas seguem no tick seguinte, como antes.
 
-**Só do port.** O multijogador mostra uma caixa "not available yet" (`C_GOMULTIPLAYER_Handler`). Uma missão de carro
-(09xxxxxx, o DRIVING.ELF) chega a `GF_LAUNCH_DRIVING`; depois do `psiLaunchDriving` (um stub) o `GameFlow_Main` chama
-`Menu_PortDrivingSkipped`: a missão conta como feita sem medalha (`Menu_SetLevelBonus(fase, 5, 0)`, a seguinte
-liberada) e o menu principal volta ao mapa com um aviso. O multijogador fica com o tratador nulo. As páginas de
+**Só do port.** `C_GOMULTIPLAYER_Handler` pede que o app abra a [configuração de Arena](solo-arena-plan.md#multiplayer-setup)
+nos dois estilos. Um jogador local pode explorar os oito mapas ou jogar com até quatro bots em sete deles.
+Uma missão de carro (09xxxxxx, o DRIVING.ELF) chega a
+`GF_LAUNCH_DRIVING`; depois do `psiLaunchDriving` (um stub) o `GameFlow_Main` chama `Menu_PortDrivingSkipped`.
+A missão conta como feita sem medalha (`Menu_SetLevelBonus(fase, 5, 0)`, a seguinte liberada) e o menu principal
+volta ao mapa com um aviso. As páginas de
 opções do codinome, os créditos e os códigos de "Secret Unlocks": ver "As opções do codinome".
 
 ### O dossiê (`src/engine/menu_dossier.cpp`)

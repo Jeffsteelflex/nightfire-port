@@ -22,6 +22,7 @@
 
 #include "engine/lights.h"
 #include "engine/player.h"
+#include "engine/solo_arena.h"
 #include "engine/player_weapon.h"
 #include "engine/player_ads.h"
 
@@ -41,6 +42,7 @@
 #include "engine/hud.h"
 #include "engine/input.h"
 #include "engine/modules.h"
+#include "engine/mini_vehicle.h"
 #include "engine/object.h"
 #include "engine/parsemap.h"
 #include "engine/pickup.h"
@@ -214,7 +216,7 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     obj_tag* obj = control_create_object(sizeof(BLData), pos, nullptr, nullptr);
     BLData* b = bloke_of(obj);
     glb_players[index] = obj;
-    if (index == 0) ads_reset();  // só do port: a mira moderna começa no quadril (engine/player_ads.h)
+    ads_reset(index);  // só do port: a mira moderna começa no quadril (engine/player_ads.h)
     glb_blokes[index] = b;
     b->player = int8_t(index);
     b->player_b = int8_t(index);
@@ -290,6 +292,13 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
         weapon_data[0x3999] = 2;
     }
     b->punch_skin = int8_t(punch);
+    if (ResetMap_IsSoloArena()) {
+        const auto selected = nf::solo_arena::rules().roster[index].skin;
+        // Algumas arenas contêm apenas a pele base para o jogador.
+        const auto* packed = static_cast<const ANIMSKIN_tag*>(hashtable_getitem(selected));
+        if (packed != nullptr && packed->n_meshes != 0 && packed->meshes[0] != nullptr &&
+            packed->skeleton < kSkeletonSlots && pSkeletons[packed->skeleton] != nullptr) skin = selected;
+    }
     AnimObjectNew(obj, skin);
     AnimDebugCreate();
     Player_SetCamMode(b, 0);
@@ -302,7 +311,9 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->armour = 0.0f;
     b->unknown_8b4 = 0.0f;
     b->unknown_8bc = 1.0f;
-    if (mp_flag(0x180) != 0) {
+    if (ResetMap_IsSoloArena()) {
+        health = float(nf::solo_arena::rules().roster[index].health);
+    } else if (mp_flag(0x180) != 0) {
         int32_t bonus;
         std::memcpy(&bonus, MPSettings + b->player * 0x30 + 0x2c, 4);
         health = float(bonus) + 100.0f;
@@ -320,8 +331,10 @@ obj_tag* Player_Init(int16_t index, _VECTOR* pos, _VECTOR* rot, level_tag* level
     b->menu = -1;
     b->blur = 0xff;
     b->air = 100.0f;
-    HUD_Init(b, obj);
-    HUD_Update(b, obj);
+    if (!ResetMap_IsSoloArena() || index == nf::solo_arena::local_human()) {
+        HUD_Init(b, obj);
+        HUD_Update(b, obj);
+    }
     Player_InitWeapon(b, obj, level);
     Player_InitGrapple(b, obj);
     Camera_SetUpdator(uint16_t(index), obj, Player_PositionCamera);
@@ -577,7 +590,9 @@ uint16_t weapon_class(int32_t weapon) {
 }
 
 // A cortina de sangue (pane 0xc do HUD) está ligada: o byte +0x1a4 do HUDINFO_tag.
-bool death_panel_on(const BLData* b) { return static_cast<const HUDINFO_tag*>(b->hud)->panes[kHudBlood].enabled != 0; }
+bool death_panel_on(const BLData* b) {
+    return b->hud != nullptr && static_cast<const HUDINFO_tag*>(b->hud)->panes[kHudBlood].enabled != 0;
+}
 
 }  // namespace
 
@@ -619,13 +634,44 @@ bool MP_RegisterBulletHit(int16_t player, obj_tag* shooter, float health) {
     return true;
 }
 
+float Player_MultiplayerDamage(float damage, int16_t location) {
+    if (location != -1) damage = damage * Plr_DMod_Multi;
+    if (ResetMap_IsSoloArena() ? nf::solo_arena::rules().location_damage : mp_flag(0x1c8) != 0) {
+        switch (int16_t(location - 5)) {
+            case 0:
+                damage = damage * Plr_DMod_Head;
+                break;
+            case 0xf:
+            case 0x10:
+            case 0x1b:
+            case 0x1e:
+                damage = damage * Plr_DMod_UpperLimb;
+                break;
+            case 0x2c:
+            case 0x2d:
+            case 0x2e:
+            case 0x2f:
+            case 0x30:
+            case 0x31:
+            case 0x32:
+            case 0x33:
+                damage = damage * Plr_DMod_LowerLimb;
+                break;
+            default:
+                break;
+        }
+    }
+    if (ResetMap_IsSoloArena() ? nf::solo_arena::rules().professional : mp_flag(0x1bc) != 0) damage *= 3.0f;
+    return damage;
+}
+
 // [decomp] 0x001902c8 Player_HandlePain
 // O jogador é ferido (type: 0 tiro, 1-4 sem efeito no colete, 5-7 também, 6 queda, 7 dano contínuo;
 // location: o osso atingido, -1 nenhum). O dano é multiplicado pela dificuldade (ou, no multijogador,
 // pelos ajustes da partida), o colete absorve o que puder e o resto sai da vida (a não ser com a
 // trapaça de invencível); às vezes um gemido, a vibração do controle e o vermelho na tela.
 void Player_HandlePain(obj_tag* obj, BLData* b, float damage, uint16_t type, int16_t location) {
-    if (switch_channels[0x5f] != 0) return;
+    if (switch_channels[0x5f] != 0 || nf::solo_arena::finished()) return;
     if (b->health <= 0.0f) return;
     if (damage <= 0.0f) return;
     if (mp_flag(0x184) != 0 && GameFlow_GetState() != GF_WAIT_START) return;
@@ -644,33 +690,7 @@ void Player_HandlePain(obj_tag* obj, BLData* b, float damage, uint16_t type, int
             damage = damage * Plr_DMod_Normal;
         }
     } else {
-        if (location != -1) damage = damage * Plr_DMod_Multi;
-        if (mp_flag(0x1c8) != 0) {
-            switch (int16_t(location - 5)) {
-                case 0:
-                    damage = damage * Plr_DMod_Head;
-                    break;
-                case 0xf:
-                case 0x10:
-                case 0x1b:
-                case 0x1e:
-                    damage = damage * Plr_DMod_UpperLimb;
-                    break;
-                case 0x2c:
-                case 0x2d:
-                case 0x2e:
-                case 0x2f:
-                case 0x30:
-                case 0x31:
-                case 0x32:
-                case 0x33:
-                    damage = damage * Plr_DMod_LowerLimb;
-                    break;
-                default:
-                    break;
-            }
-        }
-        if (mp_flag(0x1bc) != 0) damage = damage * 3.0f;
+        damage = Player_MultiplayerDamage(damage, location);
     }
     float to_armour = 1.0f;
     switch (type) {
@@ -756,12 +776,15 @@ uint32_t Player_CheckForDeath(obj_tag* obj, uint32_t type) {
     if (mp_flag(0x180) != 0) {
         char* text = Txt_GetStringFromHeap(0);
         const int32_t me = b->player;
-        const int16_t by = mp_game_i16(me, 0x20);
+        const int by = ResetMap_IsSoloArena() ? nf::solo_arena::lethal_attacker(me) : mp_game_i16(me, 0x20);
         const int32_t killer = by != me ? by : -1;
         const char* format = Txt_BindLabel(killer == -2 || killer == -1 ? 0x2000037 : 0x2000038, 0);
         if (text != nullptr && format != nullptr) {
             const int32_t name = killer == -2 || killer == -1 ? me : by;
-            std::sprintf(text, format, reinterpret_cast<const char*>(MPSettings + name * 0x30));
+            const char* name_text = ResetMap_IsSoloArena()
+                                        ? nf::solo_arena::agent_name(name)
+                                        : reinterpret_cast<const char*>(MPSettings + name * 0x30);
+            std::sprintf(text, format, name_text);
             Text_AddMsg(int8_t(me), 0, 1, text, 0, 0xb4);
         }
     }
@@ -797,6 +820,7 @@ void Player_HandleDeath(obj_tag* obj) {
         return;
     }
     if (!death_panel_on(b)) HUD_Enable(b->hud, 0xc, 1, 0);
+    if (ResetMap_IsSoloArena()) return;
     if (uint32_t(FRAME_RATE_INT * 5) <= GameState.frame - obj->created) {
         if (mp_flag(0x1a4) == 0x10) {
             int32_t lives_used;
@@ -814,7 +838,8 @@ bool Player_PortMouseLookGate(const obj_tag* obj, bool* yaw_ok, bool* pitch_ok, 
     *zoom = 1.0f;
     if (obj == nullptr || obj->data == nullptr || obj->type != 3) return false;
     const BLData* b = static_cast<const BLData*>(obj->data);
-    if (b->active != 1 || GS_IsPaused(b->player) || int16_t(obj->state) != 1 || benchmark != 0) return false;
+    if (b->active != 1 || GS_IsPaused(b->player) || int16_t(obj->state) != 1 || benchmark != 0 ||
+        nf::solo_arena::finished()) return false;
     if (b->cam_mode != 0 || obj->sphere_src == nullptr) return false;
     *yaw_ok = moves_in(obj) && b->move_locked == 0;
     *pitch_ok = aims_in(obj);
@@ -829,7 +854,8 @@ bool Player_PortMouseLookGate(const obj_tag* obj, bool* yaw_ok, bool* pitch_ok, 
 // velocidade local e girar, depois a animação, a cápsula de colisão (Player_Collision) e as armas.
 void Player_Update(obj_tag* obj) {
     BLData* b = bloke_of(obj);
-    if (Input_Action(b->player, kActPause, kActionPressed) != 0 && GameState.unknown_24 == 0 && ScriptCam == 0) {
+    const bool is_local = !ResetMap_IsSoloArena() || b->player == nf::solo_arena::local_human();
+    if (is_local && Input_Action(b->player, kActPause, kActionPressed) != 0 && GameState.unknown_24 == 0 && ScriptCam == 0) {
         b->menu = int16_t(MenuManager_Create(0x80000002, 0x4000004b, b->player, uint8_t(b->player), 0x1e, 1, 3));
         GS_PauseGame(1);
     }
@@ -839,7 +865,7 @@ void Player_Update(obj_tag* obj) {
         --b->active;
         return;
     }
-    if (GS_IsPaused(b->player)) return;
+    if (GS_IsPaused(b->player) || nf::solo_arena::finished()) return;
     obj->unknown_103[3] = 0.5f <= b->visibility ? uint8_t(int32_t(b->visibility * 255.0f)) : 0x28;
     const float d = 2.0f - b->visibility;
     float vis = b->visibility + d * REC_FRAME_RATE * 0.05f;
@@ -986,7 +1012,7 @@ void Player_Update(obj_tag* obj) {
                 b->look_state = 1;
             }
             Player_ViewClamping(obj);
-            if (b->player == 0) {
+            if (is_local) {
                 // O giro do mouse deste tick, para o desenho entre ticks (g_player_mouse_look).
                 g_player_mouse_look.yaw = yaw_used ? yaw : 0.0f;
                 g_player_mouse_look.pitch = pitch_used ? (b->pitch - pitch_before) * kHalfPi : 0.0f;
@@ -2058,11 +2084,14 @@ uint32_t Player_DealWithObjHit(obj_tag* obj, BLData* b, HITDATA_tag* hit) {
         }
         special = kind == 5;
     }
-    if (!MP_RegisterBulletHit(b->player, hit->obj, b->health - hit_damage)) return 0;
+    if (!nf::solo_arena::can_damage(obj, shooter) ||
+        !MP_RegisterBulletHit(b->player, hit->obj, b->health - hit_damage)) return 0;
     uint8_t* data = static_cast<uint8_t*>(hit->obj->data);
     if (!Drone_ModPlayerHitDamage(obj, hit)) return 0;
     std::memcpy(&hit_damage, &hit->unknown_08, 4);
+    const bool was_alive = b->health > 0.0f;
     Player_HandlePain(obj, b, hit_damage, 0, int16_t(kind));
+    if (was_alive && b->health <= 0.0f) nf::solo_arena::credit_lethal_hit(obj, shooter);
     _VECTOR dir = hit->dir;
     ApplyMatrixLVI(&glb_viewer[b->player]->view, &dir);
     Vec_Normalise(&dir, &dir);
@@ -2117,6 +2146,7 @@ uint8_t Player_Activate(obj_tag* obj, BLData* b) {
             return 1;
         }
     }
+    if (ResetMap_IsSoloArena() && Car_TryActivate(obj)) return 1;
     _VECTOR head, dir;
     Player_GetHeadPos(&head, obj, nullptr);
     Mat_GetDir(&dir, &glb_viewer[b->player]->camera);
@@ -2315,19 +2345,12 @@ void Player_PositionCamera(obj_tag* obj, void*) {
             View_SetDrawInOtherViewsOnly(b->ride, uint32_t(index));
             Mat_Copy(&b->ride->matrix, &v->camera);
             return;
-        case 0xd: {
+        case 0xd:
             if (b->ride == nullptr) return;
             View_SetDrawInAllViews(obj);
             View_SetDrawInNoViews(b->gun);
-            View_SetDrawInOtherViewsOnly(b->ride, uint32_t(index));
-            _VECTOR up;
-            Mat_GetUp(&up, &b->ride->matrix);
-            Mat_Copy(&b->ride->matrix, &v->camera);
-            const float k = b->ride->glist == hashtable_hashcode_to_celglist(0x2000194) ? 0.1f
-                                                                                        : std::fabs(b->ride->glist->sphere.w * 3.0f);
-            matrix_row3(v->camera) = madd3(matrix_row3(b->ride->matrix), up, k);
+            Car_PositionCamera(b->ride, v);
             break;
-        }
         case 0xf: {
             if (b->ride == nullptr) return;
             uint8_t* zip = static_cast<uint8_t*>(b->ride->data);

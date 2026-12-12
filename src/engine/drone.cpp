@@ -11,6 +11,9 @@
 //   não inicializados no original; aqui fica o w da posição do osso e 0.
 
 #include "engine/drone.h"
+#include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
+#include "engine/arena_uplink.h"
 
 #include <cmath>
 #include <cstring>
@@ -786,6 +789,7 @@ void Drone_GetOpponentInfo(Drone_tag* drone, obj_tag* obj) {
 // Tick de um personagem: antes (distâncias, canais, temporizadores), o controle do tipo (ou o padrão),
 // depois (morte), a animação (ou o avanço sem animar de Drone_AnimInfo +4) e as chamadas de animação.
 void Drone_Control(obj_tag* obj) {
+    if (nf::solo_arena::is_bot(obj) && nf::solo_arena::finished() && drone_of(obj)->health > 0.0f) return;
     if ((&NPCGlobals)->enabled == 0 || Drone_bDisableSystem != 0) return;
     if (bots_on() && (obj->type == 0x11 || Control_Plr2Ind(obj) < 0)) return;
     Drone_tag* d = drone_of(obj);
@@ -902,6 +906,54 @@ uint32_t NDrone2_PreDroneControl(DCVars_tag* dcv) {
     return 1;
 }
 
+namespace {
+
+bool steer_arena_bot(DCVars_tag* dcv) {
+    using namespace nf::solo_arena;
+    const int slot = agent_slot(dcv->obj);
+    if (!bot_slot(slot) || live_agent(slot) == nullptr) return false;
+
+    Drone_tag* d = dcv->drone;
+    switch (d->sm.state) {
+        case 0x58: case 0x5a: case 0x5c: case 0x5e: case 0x5f: case 0x60: case 0x68: case 0x70:
+            break;
+        default: return false;
+    }
+    if (bots::stunned(d)) {
+        d->firing = 0;
+        DroneAnim_CallAnim(0.0f, 0x21, 0, 0, 0, 0, dcv);
+        return true;
+    }
+    obj_tag* target = bots::objective(d, slot);
+    obj_tag* pickup = bots::pickup_goal(d, slot, target != nullptr);
+    const bool resupply = pickup != nullptr;
+    if (resupply) target = pickup;
+    if (target == nullptr) return false;
+
+    const float combat_arrival = d->route.arrive;
+    d->route.arrive = 0.45f;
+    const uint32_t route = NDrone2_MoveToObject(dcv, target, d->route.arrive, 1);
+    d->route.arrive = combat_arrival;
+    if (route == 10) return true;  // The route requested a door-opening state.
+    const bool dish_out_of_reach = rules().uplink_game() && !resupply && route == kRouteArrived &&
+                                   !uplink::can_touch_dish(dcv->obj, target);
+    if (route > kRouteArrived || (resupply && route == kRouteArrived) || dish_out_of_reach) {
+        if (resupply) bots::abandon_pickup(slot);
+        else if (rules().uplink_game()) uplink::bot_route_failed(slot, target);
+        if (dish_out_of_reach) AINetwork_InvalidateRoute(&d->route);
+        return false;
+    }
+    if (route == kRouteArrived && Vec_SqDist2D(&target->pos, &d->goal_target.pos.pos) > 0.25f) {
+        AINetwork_InvalidateRoute(&d->route);
+    }
+    NDrone2_SeenAndAttacking(dcv);
+    d->firing = 0;
+    DroneAnim_CallAnim(0.0f, route == kRouteArrived ? 0x21 : 0x1e, 0, 0, 0, 0, dcv);
+    return true;
+}
+
+}  // namespace
+
 // [decomp] 0x001490f0 NDrone2_ControlSTANDARD
 // O controle padrão: alerta, tick da máquina de estados (mensagem 3), fala e rosto, oponente, olhar,
 // bafo no frio, movimento, colisão, tiro, portas e explosivos.
@@ -911,7 +963,7 @@ uint32_t NDrone2_ControlSTANDARD(DCVars_tag* dcv) {
     if (1.0f < d->alert) d->alert = 1.0f;
     if (d->alert_base < d->alert && d->alert < 1.0f) d->alert = d->alert - 1.0f / (FRAME_RATE * 50.0f);
     if (d->alert < d->alert_base) d->alert = d->alert_base;
-    Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
+    if (!steer_arena_bot(dcv)) Drone_SM_SendMsgSelf(3, 0, 0, 0, dcv);
     if (dcv->drone->sound != 0 && Sound_IsFinnished(dcv->drone->sound) != 0) dcv->drone->sound = 0;
     Drone_tag* dd = dcv->drone;
     if (dd->face_playing != 0) {
@@ -1046,6 +1098,7 @@ uint32_t NDrone2_DoAnimation(Drone_tag* drone) {
 // Solta o personagem de tudo que o referencia: pontos de cobertura, outros personagens (oponente,
 // alvos, cabeça), objetos 0xd/5 que o seguem, o gerador do grupo e explosivos presos a ele.
 void Drone_Delete(obj_tag* obj) {
+    nf::solo_arena::bot_removed(obj);
     Drone_tag* d = drone_of(obj);
     if (d->body_glow != nullptr) {
         BodyGlow_Delete(d->body_glow);

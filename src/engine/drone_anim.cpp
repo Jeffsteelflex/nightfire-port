@@ -15,6 +15,7 @@
 
 #include "engine/anim.h"
 #include "engine/drone.h"
+#include "engine/arena_bots.h"
 #include "engine/drone_stubs.h"
 #include "engine/gameflow.h"
 #include "engine/gamestate.h"
@@ -423,10 +424,8 @@ void DroneAnim_PreTransCallback(obj_tag* obj, void* anim_state, _VECTOR* delta) 
         d->root_moved = 1;
     }
     if (d->scripted_move == 0) delta->y = d->root_y - d->prev_root_y;
-    if (d->type == 0x1e) {
-        const float m = BOT_getMovementSpeedMul(d);
-        Vec_MulR32(delta, delta, m, 1.0f, m);
-    }
+    const float speed = d->type == 0x1e ? BOT_getMovementSpeedMul(d) : nf::solo_arena::bots::movement_speed(d);
+    if (speed != 1.0f) Vec_MulR32(delta, delta, speed, 1.0f, speed);
     if (d->scripted_move != 0) {
         d->script_pos = {d->script_pos.x + delta->x, d->script_pos.y + delta->y, d->script_pos.z + delta->z,
                          d->script_pos.w + delta->w};

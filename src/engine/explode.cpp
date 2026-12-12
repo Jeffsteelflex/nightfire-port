@@ -1,6 +1,8 @@
 // Port do módulo Explode (explosões) e das funções de dano que ele chama. Ver explode.h.
 
 #include "engine/explode.h"
+#include "engine/mini_vehicle.h"
+#include "engine/solo_arena.h"
 
 #include <cmath>
 #include <cstring>
@@ -263,7 +265,7 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
         if (o == nullptr || (o->life & 1) != 0) continue;
         const float d = Vec_Dist3D(&o->sphere, pos) - o->sphere.w;
         const float k = damage * (1.0f - std::fmax(d, 0.0f) / radius);
-        if (k < 0.0002f) continue;
+        if (k < 0.0002f || !nf::solo_arena::can_damage(o, from)) continue;
         ++g_explode_stats.hit_objects;
         switch (o->type) {
             case 0:
@@ -286,11 +288,16 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
                 impact.radius = radius;
                 impact.pos = *pos;
                 impact.source = from;
+                const auto* drone = static_cast<const Drone_tag*>(o->data);
+                const bool was_alive = nf::solo_arena::is_bot(o) && drone->health > 0.0f;
                 Drone_ExplosiveHit(o, &impact);
+                if (was_alive && drone->health <= 0.0f) nf::solo_arena::credit_lethal_hit(o, from);
                 break;
             }
             case 3: {
+                const bool was_alive = bloke_of(o)->health > 0.0f;
                 const float health = Player_Hurt(o, k, pos);
+                if (was_alive && health <= 0.0f) nf::solo_arena::credit_lethal_hit(o, from);
                 if (health <= 0.0f && from != nullptr && mp_word(0x180) != 0) {
                     if (Coll_AddHitToList(&o->hits, 9999.0f, nullptr, from) == nullptr) {
                         ++g_explode_guards.hit_heap_empty;
@@ -314,11 +321,14 @@ void Explode_Propagate(_VECTOR* pos, float radius, cel_tag* cel, float damage, o
             case 0x21:
                 if (1.0f <= k && (static_cast<DESTROY_tag*>(o->data)->mask & 0x20) == 0) Destroy_Smash(o, from, 0x20);
                 break;
-            case 0x28: {
-                float* v = reinterpret_cast<float*>(static_cast<uint8_t*>(o->data) + 0xf8);
-                *v += k;
+            case 0x28:
+                if (Car_IsMiniVehicle(o)) {
+                    Car_ApplyDamage(o, k, from);
+                } else {
+                    float* pending_damage = reinterpret_cast<float*>(static_cast<uint8_t*>(o->data) + 0xf8);
+                    *pending_damage += k;
+                }
                 break;
-            }
             case 0x35:
                 MP_ApplyDamage(o, k, from);
                 break;

@@ -152,13 +152,15 @@ TEST(launcher_opens_on_play_and_enter_plays) {
         if (h.s.row_kind(i) != Row::Section) rows.push_back(h.s.row_kind(i));
     }
     const std::vector<Row> want = {Row::Disc, Row::Pack, Row::Resolution, Row::WindowMode, Row::VSync,
-                                   Row::MenuStyle, Row::HdUi, Row::ShowAtStartup};
+                                   Row::MenuStyle, Row::HdUi, Row::ShowAtStartup, Row::SkipIntroVideos};
     CHECK(rows == want);
-    // Tudo cabe na área da lista sem leitores (as quatro seções e as oito linhas).
+    // A última opção pode receber o foco e ficar visível quando a lista rola.
+    h.go_to(Row::SkipIntroVideos);
+    h.settle(0.3f);
     nf::ui::DrawList dl;
     h.s.build(dl, h.cv, h.m);
-    CHECK(h.s.row_rect(h.s.row_of(Row::ShowAtStartup)).y1 <= nf::ui::default_tokens().space.list_bottom);
-    CHECK(dl.find_text(L"Show at startup") != nullptr && dl.find_text(L"HD 2D layer") != nullptr);
+    CHECK(h.s.row_rect(h.s.row_of(Row::SkipIntroVideos)).y1 <= nf::ui::default_tokens().space.list_bottom + 0.5f);
+    CHECK(dl.find_text(L"Show at startup") != nullptr && dl.find_text(L"Skip intro videos") != nullptr);
 }
 
 TEST(launcher_rows_change_the_values) {
@@ -207,6 +209,10 @@ TEST(launcher_rows_change_the_values) {
     h.go_to(Row::ShowAtStartup);
     h.run(nf::ui::Nav::Select);
     CHECK(!h.s.settings().show_at_startup);
+    h.go_to(Row::SkipIntroVideos);
+    CHECK(h.s.value_text(Row::SkipIntroVideos) == L"Off");
+    h.run(nf::ui::Nav::Select);
+    CHECK(h.s.settings().skip_intro_videos && h.s.value_text(Row::SkipIntroVideos) == L"On");
     // O estilo dos menus pela lista.
     h.go_to(Row::MenuStyle);
     h.run(nf::ui::Nav::Select);
@@ -242,6 +248,13 @@ TEST(launcher_play_stores_the_game_options_keys) {
     ini.parse("; as minhas opções\n[video]\nfov = 70\n[controls]\nmouse_sensitivity = 0.003\n");
     const std::string untouched = ini.text();
     CHECK(!nf::ui::store_launcher_settings(now, before, ini) && ini.text() == untouched);
+    nf::ui::LauncherSettings skip = before;
+    skip.skip_intro_videos = true;
+    CHECK(nf::ui::store_launcher_settings(skip, before, ini));
+    CHECK(ini.get_bool("ui", "skip_intro_videos", false));
+    CHECK(!ini.has("ui", "launcher") && !ini.has("video", "movies"));
+    CHECK(nf::ui::store_launcher_settings(before, skip, ini));
+    CHECK(!ini.get_bool("ui", "skip_intro_videos", true));
     // Só "Show at startup": só [ui] launcher.
     now.show_at_startup = false;
     CHECK(nf::ui::store_launcher_settings(now, before, ini));

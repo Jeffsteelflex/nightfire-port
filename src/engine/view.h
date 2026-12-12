@@ -212,5 +212,17 @@ void Rand_FRandHalf_Vec(_VECTOR* v, float range);
 float Rand_FRand_MVar2(float range, float minus);
 extern uint32_t SEED_X, SEED_Y;  // o estado do sorteio (Rand_*)
 
+// Usa uma sequência separada para a apresentação de uma arena.
+class ViewRandomScope {
+public:
+    ViewRandomScope();
+    ~ViewRandomScope();
+    ViewRandomScope(const ViewRandomScope&) = delete;
+    ViewRandomScope& operator=(const ViewRandomScope&) = delete;
+
+private:
+    bool arena_;
+};
+
 // Só para testes: estado inicial das globais do módulo.
 void view_debug_power_on();

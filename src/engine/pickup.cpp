@@ -19,6 +19,7 @@
 
 #include "engine/pickup.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -37,12 +38,14 @@
 #include "engine/player.h"
 #include "engine/player_weapon.h"
 #include "engine/resetmap.h"
+#include "engine/solo_arena.h"
+#include "engine/arena_bots.h"
 #include "engine/trigger.h"
 #include "engine/vecmath.h"
 #include "engine/view.h"
 #include "engine/weapons.h"
 
-alignas(4) int16_t PickupMatrix[kPickupSets * 5];
+alignas(4) int16_t PickupMatrix[kPickupSets * kPickupSlotsPerSet];
 alignas(4) int16_t UseableGuns[27];
 uint32_t g_pickup_guards = 0;
 
@@ -178,7 +181,7 @@ obj_tag* Pickup_Create(_VECTOR* pos, _VECTOR* rot, MATRIX* m, celglist_tag* glis
         from_matrix = row3(*m);
         pos = &from_matrix;
     }
-    if (uint16_t(kind - kPickupSetFirst) < 5) return Pickup_CreateFromSet(pos, rot, kind);
+    if (uint16_t(kind - kPickupSetFirst) < kPickupSlotsPerSet) return Pickup_CreateFromSet(pos, rot, kind);
     obj_tag* obj = control_create_object(0x40, pos, rot, nullptr);
     if (obj == nullptr) return nullptr;
     if (m != nullptr) Mat_Copy(m, &obj->matrix);
@@ -317,6 +320,16 @@ void Pickup_Update(obj_tag* obj) {
             return;
         }
     }
+    if (ResetMap_IsSoloArena() && !nf::solo_arena::finished()) {
+        using namespace nf::solo_arena;
+        for (int slot = kFirstBot; slot < kAgentCount; ++slot) {
+            obj_tag* bot = live_agent(slot);
+            if (bot == nullptr || !bots::wants_pickup(slot, *p) || !(Vec_SqDist3D(&obj->sphere, &bot->pos) < reach)) continue;
+            if (!Collide_LineOfSight(&bot->sphere, &obj->sphere, bot->cel, obj, nullptr, 0x721)) continue;
+            Pickup_Handler(obj, p, bot);
+            return;
+        }
+    }
     if (mp_u32(0x184) != 0) {
         for (uint16_t i = 0; i < 4; ++i) {
             obj_tag* bot;
@@ -349,7 +362,11 @@ void Pickup_Update(obj_tag* obj) {
 // no multijogador), o canal de switch, o som e o destino do item (some, reaparece ou fica).
 void Pickup_Handler(obj_tag* obj, PICKUPINFO* info, obj_tag* by) {
     if (by->type == 2) {
-        if (!bot_takes(info, by)) return;
+        if (nf::solo_arena::is_bot(by)) {
+            if (!nf::solo_arena::bots::take_pickup(by, *info)) return;
+        } else if (!bot_takes(info, by)) {
+            return;
+        }
     } else {
         BLData* b = bloke_of(by);
         const int8_t player = b->player;
@@ -500,9 +517,8 @@ void Pickup_Handler(obj_tag* obj, PICKUPINFO* info, obj_tag* by) {
 // O conjunto 10 de PickupMatrix: 5 armas diferentes sorteadas de UseableGuns (a primeira só entre as
 // 26 primeiras).
 void Pickup_MakeRandomWeaponSet() {
-    int16_t* set = PickupMatrix + 50;
-    for (int i = 4; i >= 0; --i) set[i] = 0;
-    for (int i = 0; i < 5; ++i) {
+    int16_t* set = PickupMatrix + kRandomPickupSet * kPickupSlotsPerSet;
+    for (int i = 0; i < kPickupSlotsPerSet; ++i) {
         int16_t gun;
         bool repeated;
         do {
@@ -514,15 +530,48 @@ void Pickup_MakeRandomWeaponSet() {
     }
 }
 
+bool Pickup_CanCustomizeWeapon(int weapon, int slot) {
+    if (weapon <= 0 || weapon >= kWeaponSlots || unsigned(slot) >= kPickupSlotsPerSet) return false;
+    const auto& def = *weapon_def(weapon);
+    if (def.klass != weapon || def.selectable == 0 || def.pickup_model == 0 || def.skin == 0) return false;
+    if (slot == 0 && !nf::solo_arena::bots::can_use_weapon(weapon)) return false;
+    const auto matches = [weapon](int16_t item) {
+        return item > 0 && item < kWeaponCount && weapon_def(item)->klass == weapon;
+    };
+    return std::any_of(std::begin(UseableGuns), std::end(UseableGuns), matches) ||
+           std::any_of(PickupMatrix, PickupMatrix + kRandomPickupSet * kPickupSlotsPerSet, matches);
+}
+
+CustomWeaponSet Pickup_ValidateCustomSet(CustomWeaponSet set) {
+    for (int slot = 0; slot < kPickupSlotsPerSet; ++slot) {
+        if (!Pickup_CanCustomizeWeapon(set[slot], slot)) {
+            const int16_t normal = Pickup_WeaponForSet(0, slot);
+            if (normal != 0) set[slot] = weapon_def(normal)->klass;
+            else set[slot] = 0;
+        }
+    }
+    return set;
+}
+
+int16_t Pickup_WeaponForSet(int set, int slot) {
+    if (unsigned(set) > kCustomPickupSet || unsigned(slot) >= kPickupSlotsPerSet) return 0;
+    const int16_t weapon = set == kCustomPickupSet ? nf::solo_arena::rules().custom_weapons[slot] :
+                                                   PickupMatrix[set * kPickupSlotsPerSet + slot];
+    return weapon > 0 && uint32_t(weapon) < kWeaponDataCount ? weapon : 0;
+}
+
 // [decomp] 0x0018f1b0 Pickup_CreateFromSet
 // Tipos 7-11 do multijogador: a arma kind - 7 do conjunto da partida (MPSettings + 0x1b4), pela classe
 // dela, com dois pentes, parada e reaparecendo em 30 s; a 0x1a traz também a munição 0x1b (um pente,
 // modelo 0x020007c4 em meia escala) 10 cm ao lado, e devolve esta.
 obj_tag* Pickup_CreateFromSet(_VECTOR* pos, _VECTOR* rot, uint16_t kind) {
-    const int16_t gun = PickupMatrix[uint16_t(kind - 7) + mp_i16(0x1b4) * 5];
-    const int32_t klass = uint16_t(weapon_def(gun)->klass);
+    const int set = ResetMap_IsSoloArena() ? nf::solo_arena::rules().weapon_set : mp_i16(0x1b4);
+    const int16_t gun = Pickup_WeaponForSet(set, kind - kPickupSetFirst);
+    if (gun == 0) return nullptr;
+    const int16_t klass = weapon_def(gun)->klass;
+    if (klass <= 0 || uint32_t(klass) >= kWeaponDataCount) return nullptr;
     const weapon_definition_tag* d = weapon_def(klass);
-    obj_tag* obj = Pickup_Create(pos, rot, nullptr, hashtable_hashcode_to_celglist(weapon_u32(klass, 0x80)), 0,
+    obj_tag* obj = Pickup_Create(pos, rot, nullptr, hashtable_hashcode_to_celglist(d->pickup_model), 0,
                                  uint16_t(d->id), uint32_t(int32_t(d->clip) << 1), 0, 0xf5, 1, 3, 0, 0);
     if (gun == 0x1a) {
         _VECTOR at = *pos;
