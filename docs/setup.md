@@ -101,7 +101,7 @@ estão em `docs/formats.md`, "Microprograma da VU1".
 ## Decompilação
 
 O código portado do ACTION.ELF fica em `src/engine/`, com o marcador
-`// [decomp] 0x<endereço> <Nome>` acima de cada função. O fluxo completo está no `CLAUDE.md`.
+`// [decomp] 0x<endereço> <Nome>` acima de cada função. O fluxo completo está no `AGENTS.md`.
 
 ```
 python tools/decomp_status.py               # progresso por módulo; falha se um marcador estiver errado

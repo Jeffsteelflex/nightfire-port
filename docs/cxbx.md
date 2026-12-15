@@ -69,7 +69,7 @@ nomes que dá para importar e a estimativa revista.
 1. **A engine a pé, já**: portar as funções curtas da seção 3.1, cada uma do MIPS do PS2, com teste (`ReadTuningVars`
    primeiro, que muda os números de toda fase; depois `NDrone2_NavNodeCache`, `Rand_FRand_MVar2_Vec`, o controle da Zoe,
    `DroneFunc_HandleExplosives`, `Drone_MessageObjVicinity`, `Occlude_Create`, `Drone_FellOutMap`, `View_DrawGlist`,
-   `Input_Ready`, `psiDecompressWoman`), refazendo as medições do `CLAUDE.md` que dependem delas.
+   `Input_Ready`, `psiDecompressWoman`), refazendo as medições do `AGENTS.md` que dependem delas.
 2. **A física do carro**, no passo que a seção 11 do `docs/driving.md` já previa (o chão de verdade, o `PBondCar`,
    `CollideWithObject`): ler cada função no C++ deles (seção 2.2) e o par no `out/xbox/match.tsv`, portar do MIPS,
    conferir no `nf_driving_check`; os formatos do CARP da seção 2.3 entram aqui.
@@ -401,16 +401,16 @@ Com efeito no jogo:
 
 | O quê | O PS2 | O nosso | Efeito |
 |---|---|---|---|
-| **`ReadTuningVars`** é um stub | 0x1d3a80 (0xe00 bytes), chamada pelo `ResetMap_Load` a cada carga. Grava sem condição (0x1d3b5c-0x1d3c1c): `Plr_AimSpeed_X/Y` = 0,1275 e 0,136, `Autoaim_Angle_H/V` = 0,12 e 0,22 rad, `Autoaim_Range` = 25, `Autoaim_LockOnMul` = 1,4, `Autoaim_EasyMul` = 1,9 (conferido na desmontagem: as constantes montadas com `lui`/`ori` em f2..f17 e os `swc1` em 0x30cd0c...); depois um `switch` pela fase (0x1d3c20) com 8 blocos (0x1d3cec-0x1d4874) de `DroneDamage_*`, `DroneArmour_*`, `DroneFiring_*`, `DroneCaptain_*` e `Plr_DMod_*` | `NF_STUB(ReadTuningVars)` em `src/engine/modules_stubs.cpp:33`, chamado em `resetmap.cpp:405`: ficam os valores do `.data` (`player.cpp:72`, `player_weapon.cpp:51-58`: cones de 10 graus, alcance 35, lock-on × 2; `DroneDamage_*` pelo `static_init.cpp`) | em todas as fases: a mira automática e a velocidade da mira, o dano que o jogador recebe (07000012: 0,75/1/1,25 por dificuldade no nosso, 0,5/0,6/1,0 no PS2), o tiro na cabeça do inimigo (× 100 contra × 10), o capacete (0,5 contra 1,0), a precisão dos inimigos (0,5/1/2 contra 0,7/0,8/1,0). As medições do `CLAUDE.md` que dependem disso (a morte em ~9 s em 07000012, `tiros_ia`, os acertos da mira automática) mudam quando for portada. Os valores por fase são os do `ReadTuningVars`/`SetStandardDroneTuning` deles (`src/action/game/obj/Player.cpp`), que batem com os stores do PS2; as fases: Henderson 07000001-04, Castle 05-08, Tower 09-0b, PowerStation 0c-0d, Tower2 11-13 e 4a, EvilBase 14-17, SpaceStation 1b, e o último bloco as arenas |
+| **`ReadTuningVars`** é um stub | 0x1d3a80 (0xe00 bytes), chamada pelo `ResetMap_Load` a cada carga. Grava sem condição (0x1d3b5c-0x1d3c1c): `Plr_AimSpeed_X/Y` = 0,1275 e 0,136, `Autoaim_Angle_H/V` = 0,12 e 0,22 rad, `Autoaim_Range` = 25, `Autoaim_LockOnMul` = 1,4, `Autoaim_EasyMul` = 1,9 (conferido na desmontagem: as constantes montadas com `lui`/`ori` em f2..f17 e os `swc1` em 0x30cd0c...); depois um `switch` pela fase (0x1d3c20) com 8 blocos (0x1d3cec-0x1d4874) de `DroneDamage_*`, `DroneArmour_*`, `DroneFiring_*`, `DroneCaptain_*` e `Plr_DMod_*` | `NF_STUB(ReadTuningVars)` em `src/engine/modules_stubs.cpp:33`, chamado em `resetmap.cpp:405`: ficam os valores do `.data` (`player.cpp:72`, `player_weapon.cpp:51-58`: cones de 10 graus, alcance 35, lock-on × 2; `DroneDamage_*` pelo `static_init.cpp`) | em todas as fases: a mira automática e a velocidade da mira, o dano que o jogador recebe (07000012: 0,75/1/1,25 por dificuldade no nosso, 0,5/0,6/1,0 no PS2), o tiro na cabeça do inimigo (× 100 contra × 10), o capacete (0,5 contra 1,0), a precisão dos inimigos (0,5/1/2 contra 0,7/0,8/1,0). As medições do `AGENTS.md` que dependem disso (a morte em ~9 s em 07000012, `tiros_ia`, os acertos da mira automática) mudam quando for portada. Os valores por fase são os do `ReadTuningVars`/`SetStandardDroneTuning` deles (`src/action/game/obj/Player.cpp`), que batem com os stores do PS2; as fases: Henderson 07000001-04, Castle 05-08, Tower 09-0b, PowerStation 0c-0d, Tower2 11-13 e 4a, EvilBase 14-17, SpaceStation 1b, e o último bloco as arenas |
 | **`NDrone2_NavNodeCache`** é um stub | 0x155cd8 (108 bytes), a cada tick pelo `Drone_InitComms`: monta `NPCGlobals.player_target` (os pés do jogador em +0x1d0, a sala em +0x1e0, a máscara 0x1000000 em +0x1c0, o objeto em +0x1c4) e chama `AINetwork_BuildAITarget` (0x15ac78) | `src/engine/drone_stubs.cpp:13` | a rota A* até o jogador nunca sai (`AINetwork_SetupRouteToObject` aponta para `player_target`, cujo `frame` fica 0: `DoAStarPath` devolve 4), só a ida em linha reta; `DSTATE_DroneStuck` espera o `frame` avançar e não sai (`docs/drone/bots-and-navigation/README.md` §3.1, §4.3 deles) |
 | **`DroneFunc_HandleExplosives`** é um stub | 0x1435f0 (428 bytes): o primeiro ponto de atenção de tipo 2 no raio, com as propriedades 0x3b/0x3a, visibilidade >= 0,7 e linha de visão, recebe a mensagem 0x21 | `drone_stubs.cpp:12`, chamado em `drone.cpp:989` | ninguém foge de granada: `DroneFunc_ConsiderExplosive` e os estados 0x86-0x88 ficam inalcançáveis (`docs/drone/architecture/README.md` §2.4 deles) |
 | **`Drone_MessageObjVicinity`** é um stub | 0x13a438 (320 bytes): cada drone a até `radius` do objeto (com o teste de visão pelo osso 5 quando a mensagem é 0x18) recebe a mensagem | `modules_stubs.cpp:65`, chamado por `bullet.cpp:546` (0x18, 20 m) | a granada de clarão não atordoa ninguém (os estados `StunGrenade*` ficam mortos) |
 | **`NDrone2_ControlDTYPE_Zoe`** fora do `Drone_ResolveCode` | 0x14b058 (156 bytes): com o canal 1, liga o canal 0x9b; com 0x9b e o jogador a mais de 10 m, `DroneFunc_SetMissionFailReason(drone, 0xf)` (o canal 99) | `drone_tables.cpp` não a tem: o controle do tipo fica nulo e `Drone_Control` usa o padrão | a Zoe de 07000008 não liga 0x9b nem falha a missão quando o jogador a abandona. O do ninja só perde os olhos (`NDrone2_CreateNinjaEyes`, também stub); o do astronauta não perde nada |
 | **`Drone_FellOutMap`** é um stub | 0x13a878 (92 bytes): fora do multijogador, `NDrone2_Enable(0)` e obj+0xfe \|= 1 (apagar) | `modules_stubs.cpp:55`, chamado em `control.cpp:813/861` | um drone que cai fora do mapa continua existindo |
 | **`Rand_FRand_MVar2_Vec`** é um stub | 0x1e00d0 (464 bytes): soma a·r − b a x, y e z, avançando os sorteios três vezes | `modules_stubs.cpp:44`, chamado pelo `Camera_Update` (`view.cpp:493`) com o tremor da câmera | o tremor das explosões e do terremoto nunca move a câmera, e a sequência do `Rand` perde três sorteios por tick de tremor (tudo o que depende do `Rand` diverge do PS2 depois de um tremor) |
-| **`psiDecompressWoman`** é um stub | 0x1202a8 (608 bytes), chamada na pausa: um tick sim, um não, decodifica um RLE de 128×128 (trechos zerados e trechos da textura de fogo 0x030000da, que rola com `WomanFrame`) e o converte (`Conv8to32`) para a textura **0x030000db**; volta ao início no quadro 348. Os dados vêm do item tipo 16 do pacote (`PS2SetUpWoman`, já portada) | `src/platform/psi_stubs.cpp:50`, chamado em `game.cpp:56` | o fundo da pausa é uma animação, não uma imagem parada: o `CLAUDE.md` (lacuna 6) e o `docs/port.md` descrevem a textura 0x030000db como arte fixa ("luzes de festa, um homem com uma taça"), e o `hd_ui/map.json` a troca por um SVG fixo. A versão deles: `src/action/engine/Woman.cpp` (no Xbox o último quadro fica 240 ticks; no PS2 não) |
+| **`psiDecompressWoman`** é um stub | 0x1202a8 (608 bytes), chamada na pausa: um tick sim, um não, decodifica um RLE de 128×128 (trechos zerados e trechos da textura de fogo 0x030000da, que rola com `WomanFrame`) e o converte (`Conv8to32`) para a textura **0x030000db**; volta ao início no quadro 348. Os dados vêm do item tipo 16 do pacote (`PS2SetUpWoman`, já portada) | `src/platform/psi_stubs.cpp:50`, chamado em `game.cpp:56` | o fundo da pausa é uma animação, não uma imagem parada: o `AGENTS.md` (lacuna 6) e o `docs/port.md` descrevem a textura 0x030000db como arte fixa ("luzes de festa, um homem com uma taça"), e o `hd_ui/map.json` a troca por um SVG fixo. A versão deles: `src/action/engine/Woman.cpp` (no Xbox o último quadro fica 240 ticks; no PS2 não) |
 | **`View_DrawGlist`** é um stub | 0x1e77f8 (76 bytes): `View_RotTransScaleMatrix` + `psiDrawObjectMatrix` | `modules_stubs.cpp:97`; o único chamador é a mira laser dos personagens com a arma 0x18 (`anim.cpp:2603`) | esse raio laser nunca é desenhado |
-| **`Input_Ready`** é um stub | 0x17f1c0 (60 bytes): `FreezeGame` = 0, `Input_ClearAllActions(-1)`, `DList_Init(ComboKeysList, 0x18, 10)`, `psiInputReady()` | `modules_stubs.cpp:32`, chamado em `resetmap.cpp:80` e `game.cpp:120` | a lista das combinações (`ComboKeysList`, a "InputEventList" deles em `src/action/input.cpp`) nunca é criada (a lacuna das combinações de trapaça do `CLAUDE.md`) |
+| **`Input_Ready`** é um stub | 0x17f1c0 (60 bytes): `FreezeGame` = 0, `Input_ClearAllActions(-1)`, `DList_Init(ComboKeysList, 0x18, 10)`, `psiInputReady()` | `modules_stubs.cpp:32`, chamado em `resetmap.cpp:80` e `game.cpp:120` | a lista das combinações (`ComboKeysList`, a "InputEventList" deles em `src/action/input.cpp`) nunca é criada (a lacuna das combinações de trapaça do `AGENTS.md`) |
 | **`Occlude_Create`** é um stub | 0x17ea80 (284 bytes) | `modules_stubs.cpp:61`, chamado em `bullet.cpp:562` | a nuvem da granada de fumaça não bloqueia a visão da IA |
 | **`Mission_MonitorObjectives`**: o "todos cumpridos" | 0x1827d8: o acumulador é um AND com o **byte cru** do canal (0x1828b4 `lbu a1`, 0x1828c0 `and a0, a0, a1`): um canal com valor par (2, 4...) zera o acumulador | `mission.cpp:174-175`: `switch_channels[...] != 0` | latente: só aparece se um canal guardar um valor par (o evento 17 dos scripts, `script.cpp:612`, grava o byte do disco; não conferido se algum script o faz). O deles tem o mesmo desvio |
 
@@ -424,7 +424,7 @@ ninjas e dos astronautas (`drone.cpp`, no `Drone_ResolveCode`), `Rand_FRand_MVar
 `Mission_MonitorObjectives`. Também conferidos e corrigidos no código: o material 0x10 é o GLASS, as bandeiras 4/8 do
 passo são os dois pés (osso 55 e 51), as bandeiras de arma 0x10, 0x400 e 0x20000 (o detonador), o parâmetro 13 do
 drone (`Drone_tag::death_script`) e o tempo do atordoamento da arma 0x35 (30 s). O efeito medido no jogo está no
-`CLAUDE.md` (Status, "Per-level tuning and the on-foot gaps").
+`AGENTS.md` (Status, "Per-level tuning and the on-foot gaps").
 
 **Situação (13/10/2026):** o `psiDecompressWoman` também, com a troca de textura nos renderizadores
 (`Renderer::update_texture`, Direct3D 11 e Metal): `src/platform/psi_woman.cpp`, o `PS2SetUpWoman` e o trecho do
@@ -454,7 +454,7 @@ Latentes ou de leitura (sem efeito hoje):
   `++sm_next_id` em 16 bits (`drone_sm.cpp:76`).
 - Os auxiliares do modo de câmera 2 (`camera_track_XZ_pos_behind`, `camera_track_Y_pos`, `Camera_PosYRot`,
   `Camera_PosXRot`) ainda são stubs e o evento 9 dos scripts os alcança (`script_support.cpp:199` → `player.cpp:2214`).
-- No `CLAUDE.md`, "Rest of `hashtable_*`" (lacuna 6) está velho: as 14 funções `hashtable_*` do ELF já têm `[decomp]`.
+- No `AGENTS.md`, "Rest of `hashtable_*`" (lacuna 6) está velho: as 14 funções `hashtable_*` do ELF já têm `[decomp]`.
 
 ### 3.2 Erros e leituras incompletas deles (o PS2 confirma o nosso)
 
@@ -500,7 +500,7 @@ Para levar a eles, com o endereço do PS2 NTSC-U de cada prova:
 
 ### 3.3 O que eles entendem e nós temos como lacuna
 
-- **O multijogador e os bots** (a lacuna 6 do `CLAUDE.md`). O tamanho no PS2: `BOT_*` 20 funções (7,4 KB),
+- **O multijogador e os bots** (a lacuna 6 do `AGENTS.md`). O tamanho no PS2: `BOT_*` 20 funções (7,4 KB),
   `BOTSTATE_*` 34 (13,5 KB), `BOTWEAP_*` 21 (5,4 KB), `NDrone2_DSTATE_Bot*` 55 (19,5 KB), 9 auxiliares só dos bots
   (3,9 KB), `MP_*` 77 (36,6 KB; temos 4), os menus 36 (33 KB; temos 2): uns 120 KB. Deles: os menus `P_MP*`, `C_SBMP*`,
   `C_RBMPSETUP`, `P_MPCONFIRM`, `P_MPDEBRIEFING` reescritos e documentados (`src/action/ui/ui_mp.cpp`,
@@ -526,7 +526,7 @@ Para levar a eles, com o endereço do PS2 NTSC-U de cada prova:
   reação, recuperação, lado ruim); `unknown_29` = `usingSecondBehaviour`; `unknown_15` = voz e animações femininas; os
   enums DSTATE, DMODE, DTYPE e DRONE_MSG em `src/action/game/drone/NDrone2.h`); `PlayerSetting`+0x10 = o estilo de
   controle do carro (seção 2.6).
-- **As outras lacunas do `CLAUDE.md`**: `BodyGlow_*` (`docs/effects/functions.md` §2.10, conferido no PS2:
+- **As outras lacunas do `AGENTS.md`**: `BodyGlow_*` (`docs/effects/functions.md` §2.10, conferido no PS2:
   `BodyGlow_Create` 0x1ac158 cria o tipo 0x46 com o glist 0x200025f, escala 6, bandeiras 0x2408, força 0x100 e 15 membros
   0x200055a; `BodyGlow_Update` 0x1ac2c8 no modo de visão 2, até 10 m, alfa (1 − d/10) × 128 × força / 256; o painel 0x11
   do OICW também o liga); `Car_*` (`src/action/game/obj/car.cpp`: `Create`, `Init`, `Reset`, `InitBits`, `Activate` —
