@@ -2,7 +2,7 @@
 // Interpretador das unidades vetoriais do PS2 (VU0 e VU1), genérico: roda microprogramas (o modo "micro",
 // vcallms) e executa as instruções COP2 que o EE manda à VU0 (o modo "macro"). Feito para a física do
 // DRIVING.ELF (os programas da VU0 no .vutext) e para os "render methods" do EAGL na VU1; não sabe nada de
-// jogo nenhum (a "007 Anthology" do CLAUDE.md pode reusar).
+// jogo nenhum (a "007 Anthology" do AGENTS.md pode reusar).
 //
 // O que reproduz (o modelo do interpretador de VU do PCSX2, VUops.cpp, que segue o manual da Sony):
 //  - os pares de 64 bits (instrução de cima, FMAC, e de baixo, FDIV/EFU/inteiros/memória/desvios), os campos

@@ -91,7 +91,7 @@ cmake --build build
 
 The build is 64-bit only. Besides `nf_tests` it makes the data checks `nf_level_check`, `nf_loader_check`,
 `nf_disc_check`, `nf_movie_check` and `nf_driving_check`; these take the extracted disc as their first argument (see
-`CLAUDE.md`). So far they have only been run on Windows with real data.
+`AGENTS.md`). So far they have only been run on Windows with real data.
 
-See `docs/port.md` (in Portuguese) for how the platform layer is split, and `CLAUDE.md` (in English) for the
+See `docs/port.md` (in Portuguese) for how the platform layer is split, and `AGENTS.md` (in English) for the
 conventions.

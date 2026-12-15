@@ -2566,7 +2566,7 @@ e pulada quando não há nada a aplicar) aplica e grava, e sair da página desca
 | Posição do HUD | Centro (original), Bordas da tela | a âncora da camada HD (`--hd-ui-anchor`) | `[ui] anchor = centre\|edges` |
 | Idioma das opções | English (padrão), Português | o idioma dos textos só do port | `[ui] language_pc = pt\|en` |
 | INTERFACE: Legendas | Ligado, Desligado | a opção do próprio jogo (`DrawInfo[2]`, a "Subtitles" da AV Options): vale na hora, sem o Apply | `[ui] subtitles` |
-| GRAPHICS: DLSS / DLAA | "Em breve" | apagada e pulada pela seleção (pendência 8 do CLAUDE.md) | |
+| GRAPHICS: DLSS / DLAA | "Em breve" | apagada e pulada pela seleção (pendência 8 do AGENTS.md) | |
 
 Escala, MSAA e névoa: com escala diferente de 100% ou com MSAA, o quadro tem duas passadas: os itens 3D (na
 ordem do jogo) no alvo da cena, com a profundidade da cena, a resolução do MSAA e a redução para o back

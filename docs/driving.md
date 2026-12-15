@@ -1,7 +1,7 @@
 # DRIVING.ELF: as missões de carro (estudo)
 
 Estudo do segundo executável do jogo, o das missões de veículo, antes de qualquer porte. Hoje o port pula essas
-missões (`GF_LAUNCH_DRIVING` → `psiLaunchDriving`, um stub → `Menu_PortDrivingSkipped`; ver CLAUDE.md, "Front end").
+missões (`GF_LAUNCH_DRIVING` → `psiLaunchDriving`, um stub → `Menu_PortDrivingSkipped`; ver AGENTS.md, "Front end").
 Tudo aqui foi conferido nos arquivos do disco (NTSC-U) com as ferramentas citadas; o que é palpite está marcado.
 
 ## Resumo
@@ -629,7 +629,7 @@ depois decidir o cronograma inteiro. Até lá, o pulo atual (`Menu_PortDrivingSk
 certo do port. Os nomes do Ghidra já valem para qualquer leitura do `DRIVING.ELF`, e o leitor de dados e o mapa do
 bloco de troca estão prontos para a fase 0.
 
-O plano de longo prazo (a "007 Anthology", CLAUDE.md) reforça a separação: o `DRIVING` seria o primeiro cliente da camada
+O plano de longo prazo (a "007 Anthology", AGENTS.md) reforça a separação: o `DRIVING` seria o primeiro cliente da camada
 de PC reaproveitável que não é da Eurocom (janela, entrada, D3D11, SPU2, filmes, menus Modern), o que favorece o módulo
 à parte (DLL ou segundo processo) em vez de misturar os dois motores. E, palpite a conferir, se outros jogos de Bond da EA
 da mesma época (Agent Under Fire, 2001, também tem missões de carro) usam o mesmo EAGL/REAL/SND, o porte dessas
@@ -870,7 +870,7 @@ no mesmo projeto (não foi analisado aqui).
   formatos não mudam).
 - **Como usar no porte**: para cada função do PS2, `out/xbox/match.tsv` (ou o nome no projeto `out/ghidra_xbox`) dá o par
   no Xbox; ler o Xbox para entender, portar do PS2 (os deslocamentos, as constantes, a ordem e os quirks são do PS2, como
-  manda o CLAUDE.md), e usar o Xbox como segunda leitura nos testes (propriedades: conservação do momento num impulso,
+  manda o AGENTS.md), e usar o Xbox como segunda leitura nos testes (propriedades: conservação do momento num impulso,
   o quatérnio normalizado, os limites). Pares de confiança 1 e os do grupo das bibliotecas pedem conferência. Nunca
   copiar números do Xbox onde o PS2 tem outro valor (as 48 vagas, o 0,49 do mapa esférico).
 
@@ -4404,7 +4404,7 @@ acima de 5 vira 7).
 
 **A moça do fundo** (`GFXGallery.obj`: `GGirl::InitGirl` 0x00239718, `KillGirl` 0x002397c0, `DoGirl` 0x00239848,
 `ClearTexture` 0x002398f8, `UpdateTexture` 0x00239988, `DrawTexture` 0x0023a368, `DrawPoint` 0x0023a3d0). O mesmo truque
-do fundo da pausa a pé (CLAUDE.md, "The animated pause background"): o dado 'fi' 0 da galeria do HUD (o
+do fundo da pausa a pé (AGENTS.md, "The animated pause background"): o dado 'fi' 0 da galeria do HUD (o
 `hudNTSC.gal`) é uma animação em RLE de uma silhueta de mulher; cada quadro é pintado em duas texturas de 128 x 128 x 32
 (uma desenhada, a outra preenchida) com as cores de uma tabela de 128 x 128 x 3 bytes com sinal do .data (0x0039d918) que
 corre a cada quadro, e desenhado como um sprite de 256 x 256 (cor 0x7f7f7f7f) ao lado do

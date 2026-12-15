@@ -18,7 +18,7 @@ carro e o multiplayer; a fase 1 é pequena e pode vir logo depois da 3d.
   dylibs nativas ficam de fora: são frágeis (cada versão do port muda a ABI), inseguras e não rodam no Mac sem
   assinatura. Código, se vier, é script num ambiente isolado (fase 4).
 - **Feito para a Anthology.** A pasta de mods, o manifesto, a camada de arquivos e a lista no launcher ficam em
-  `src/platform` e `src/ui`, sem nada do Nightfire, para servir aos próximos jogos (CLAUDE.md, "Goal").
+  `src/platform` e `src/ui`, sem nada do Nightfire, para servir aos próximos jogos (AGENTS.md, "Goal").
 
 ## O que já existe e vira base
 

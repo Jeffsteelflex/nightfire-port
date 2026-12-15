@@ -32,7 +32,7 @@
 // cada uma das três) a entrega a nf::video_controller() (platform/video_settings.h). Quando a resolução ou o
 // modo de tela mudam, a caixa de mensagem do jogo (Menu_CreateOptionBox, página 0x4000002f) pergunta se
 // mantém, com a contagem regressiva de kVideoConfirmSeconds; sem resposta, volta à anterior. A linha DLSS /
-// DLAA está lá, apagada, "em breve" (CLAUDE.md, pendência 8); ÁUDIO mostra as barras de volume do jogo,
+// DLAA está lá, apagada, "em breve" (AGENTS.md, pendência 8); ÁUDIO mostra as barras de volume do jogo,
 // apagadas, até o módulo de som existir. CONTROLES e TECLAS são de engine/menu_pc_controls.h (registradas com
 // MenuPc_RegisterTab) e valem na hora. A linha das legendas de INTERFACE (kPcRowSubtitles) é a opção do jogo
 // (DrawInfo[2], [ui] subtitles; nf::set_game_option, platform/game_options.h) e também vale na hora, sem o Apply.
